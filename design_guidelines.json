@@ -1,0 +1,169 @@
+{
+  "identity": {
+    "name": "B2B Intellica",
+    "mission": "Empowering manufacturing with federated, privacy-preserving intelligence.",
+    "values": ["Trust", "Precision", "Sovereignty", "Insight"],
+    "tone": "Industrial, High-Tech, Secure, Professional",
+    "archetype": "The Performance Pro"
+  },
+  "design_system": {
+    "typography": {
+      "font_family": {
+        "headings": "Barlow Condensed, sans-serif",
+        "body": "Manrope, sans-serif",
+        "mono": "JetBrains Mono, monospace"
+      },
+      "weights": {
+        "light": 300,
+        "regular": 400,
+        "medium": 500,
+        "bold": 700,
+        "black": 900
+      },
+      "scale": {
+        "h1": "text-5xl md:text-7xl font-black tracking-tighter uppercase",
+        "h2": "text-4xl md:text-5xl font-bold tracking-tight uppercase",
+        "h3": "text-2xl md:text-3xl font-bold tracking-tight",
+        "body_lg": "text-lg md:text-xl font-medium leading-relaxed",
+        "body": "text-base font-normal leading-relaxed",
+        "caption": "text-sm font-medium text-muted-foreground uppercase tracking-wider"
+      }
+    },
+    "colors": {
+      "palette": {
+        "obsidian": "#0A0A0A",
+        "charcoal": "#171717",
+        "steel": "#262626",
+        "electric_blue": "#007AFF",
+        "manufacturing_blue": "#0EA5E9",
+        "signal_orange": "#F97316",
+        "alert_red": "#EF4444",
+        "success_green": "#22C55E",
+        "pure_white": "#FFFFFF",
+        "off_white": "#F5F5F5",
+        "text_gray": "#A1A1AA"
+      },
+      "semantic": {
+        "background": "bg-neutral-950",
+        "foreground": "text-neutral-50",
+        "card": "bg-neutral-900/50 backdrop-blur-md border-white/10",
+        "card_foreground": "text-neutral-50",
+        "popover": "bg-neutral-900 border-neutral-800",
+        "popover_foreground": "text-neutral-50",
+        "primary": "bg-blue-600 hover:bg-blue-700 text-white",
+        "primary_foreground": "text-white",
+        "secondary": "bg-neutral-800 hover:bg-neutral-700 text-neutral-50",
+        "secondary_foreground": "text-neutral-50",
+        "muted": "bg-neutral-900 text-neutral-400",
+        "muted_foreground": "text-neutral-400",
+        "accent": "bg-orange-500 text-white",
+        "accent_foreground": "text-white",
+        "destructive": "bg-red-900/50 text-red-200 border-red-900",
+        "destructive_foreground": "text-red-200",
+        "border": "border-white/10",
+        "input": "bg-neutral-950 border-neutral-800 focus:border-blue-500",
+        "ring": "ring-blue-500/50"
+      }
+    },
+    "spacing": {
+      "container_padding": "p-6 md:p-12 lg:p-16",
+      "section_gap": "gap-12 md:gap-24",
+      "element_gap": "gap-4 md:gap-6"
+    },
+    "borders": {
+      "radius": "rounded-none md:rounded-sm",
+      "width": "border",
+      "style": "border-solid"
+    },
+    "effects": {
+      "glass": "bg-black/40 backdrop-blur-xl border border-white/10 shadow-2xl",
+      "neon_glow": "shadow-[0_0_20px_rgba(14,165,233,0.3)]",
+      "grid_pattern": "bg-[linear-gradient(to_right,#80808012_1px,transparent_1px),linear-gradient(to_bottom,#80808012_1px,transparent_1px)] bg-[size:24px_24px]"
+    }
+  },
+  "components": {
+    "buttons": {
+      "primary": "bg-blue-600 hover:bg-blue-500 text-white font-bold uppercase tracking-wider px-8 py-3 rounded-sm transition-all hover:shadow-[0_0_20px_rgba(37,99,235,0.5)]",
+      "secondary": "bg-transparent border border-white/20 hover:border-white/50 text-white font-medium uppercase tracking-wider px-8 py-3 rounded-sm transition-all",
+      "ghost": "text-neutral-400 hover:text-white hover:bg-white/5 px-4 py-2 rounded-sm transition-colors"
+    },
+    "cards": {
+      "dashboard": "bg-neutral-900/80 border border-white/5 rounded-sm p-6 hover:border-blue-500/30 transition-colors",
+      "feature": "group relative overflow-hidden bg-neutral-900 border border-white/10 p-8 hover:border-blue-500/50 transition-all duration-500"
+    },
+    "inputs": {
+      "default": "bg-black/50 border-white/10 focus:border-blue-500 text-white placeholder:text-neutral-600 rounded-sm h-12 px-4 transition-colors"
+    },
+    "navigation": {
+      "sidebar": "w-64 bg-neutral-950 border-r border-white/5 h-screen flex flex-col",
+      "topbar": "h-16 bg-neutral-950/80 backdrop-blur-md border-b border-white/5 flex items-center px-6 justify-between sticky top-0 z-50"
+    }
+  },
+  "layouts": {
+    "landing_page": {
+      "structure": [
+        "Hero Section (Full height, video background/overlay, bold typography)",
+        "Trusted By (Logo strip, monochrome)",
+        "Problem/Solution (Grid layout, high contrast)",
+        "Features (Bento grid, interactive cards)",
+        "How It Works (Step-by-step with connecting lines)",
+        "Testimonials (Carousel)",
+        "CTA (Large typography, neon glow)",
+        "Footer (Grid, links, copyright)"
+      ],
+      "grid_mode": "Mode A: The Tetris Grid"
+    },
+    "dashboard": {
+      "structure": [
+        "Sidebar (Navigation, Tenant Selector, User Profile)",
+        "Top Bar (Breadcrumbs, Global Search, Notifications, Language Toggle)",
+        "Main Content Area (Padding, Grid Layout)",
+        "Widgets (KPI Cards, Charts, Tables)"
+      ],
+      "grid_mode": "Mode B: High Density Grid"
+    }
+  },
+  "assets": {
+    "images": {
+      "hero_bg": "https://images.unsplash.com/photo-1583737097428-af53774819a2?crop=entropy&cs=srgb&fm=jpg&q=85",
+      "feature_robot": "https://images.unsplash.com/photo-1768323275769-6615e7cfcbe4?crop=entropy&cs=srgb&fm=jpg&q=85",
+      "feature_network": "https://images.unsplash.com/photo-1663932210347-164a05ed0ccd?crop=entropy&cs=srgb&fm=jpg&q=85",
+      "testimonial_exec": "https://images.unsplash.com/photo-1656554660452-c2dbe6eae387?crop=entropy&cs=srgb&fm=jpg&q=85",
+      "factory_interior": "https://images.unsplash.com/photo-1720036236697-018370867320?crop=entropy&cs=srgb&fm=jpg&q=85"
+    },
+    "icons": "Lucide React (default), Phosphor Icons (for dashboard specific)"
+  },
+  "instructions_to_main_agent": {
+    "general": [
+      "Implement the 'Dark Mode' by default for the dashboard. Landing page can be dark or high-contrast.",
+      "Use 'Barlow Condensed' for all headings to give that industrial/manufacturing feel.",
+      "Use 'Manrope' for body text for high legibility.",
+      "Use 'JetBrains Mono' for any code snippets, API keys, or ZKP hashes.",
+      "Ensure all interactive elements have 'data-testid' attributes.",
+      "Use 'sonner' for toast notifications.",
+      "Use 'recharts' or 'echarts-for-react' for data visualization. Prefer ECharts for complex manufacturing charts if possible, otherwise Recharts is fine.",
+      "Mock all backend calls (ZKP, Data Upload, Forecasting) with realistic delays and data."
+    ],
+    "zkp_implementation": [
+      "Mock the ZKP process visually. Show a 'Generating Proof...' animation.",
+      "Use a 'Challenge-Response' UI flow for login.",
+      "Do not actually implement cryptographic ZKP, just the UI/UX flow."
+    ],
+    "dashboard_specifics": [
+      "The 'Tenant Selector' should be prominent in the sidebar or top bar.",
+      "The 'Drill-down Analytics' should use a powerful table component (TanStack Table) with sorting, filtering, and pagination.",
+      "The 'Forecasting' page should show a comparison between 'Local Model' and 'Federated Model' (mocked data)."
+    ],
+    "multilingual": [
+      "Implement a language switcher (EN/SI/TA) in the settings or top bar.",
+      "Use a simple context or hook to manage translations (mocked dictionary)."
+    ]
+  },
+  "universal_guidelines": [
+    "Avoid generic 'Bootstrap' layouts. Use the 'Bento' grid system.",
+    "Do not use pure black (#000) or pure white (#FFF) for large surfaces. Use tinted grays.",
+    "Add micro-interactions to every button and card (hover lift, border glow).",
+    "Ensure high contrast for accessibility (WCAG AA).",
+    "Use 'lucide-react' for icons."
+  ]
+}
