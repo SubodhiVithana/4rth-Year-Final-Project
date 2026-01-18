@@ -46,22 +46,42 @@ B2B Intellica is a full-stack, enterprise-style Federated Business Intelligence 
 - ✅ Tenant Dashboard Shell with navigation
 - ✅ Overview (KPIs + clickable charts + DATE RANGE PICKER + REGION MAP)
 - ✅ Drill-down Analytics (filterable data table)
-- ✅ Upload & Data Quality
+- ✅ Upload & Data Quality (with DETAILED METRICS & RECOMMENDATIONS)
 - ✅ Forecasting (local vs global model comparison)
-- ✅ Reports (generate + download)
+- ✅ Reports (generate + download + SCHEDULED REPORTS)
 - ✅ Activity Log (audit trail)
 - ✅ Settings (profile, language, security, users)
 
-### New Features Added (Update 2)
-- ✅ **Date Range Picker**: shadcn/ui calendar with range selection in Overview
-- ✅ **Interactive Region Map**: 9 Sri Lankan provinces with color-coded cards, click-to-filter drill-down
-- ✅ **OTP Simulation**: Clear UI showing demo OTP for research purposes
+### New Features Added (Update 3)
+- ✅ **Detailed Data Quality Metrics**: 
+  - Completeness, Uniqueness, Consistency, Timeliness scores
+  - Color-coded status indicators (good/warning/bad)
+  - Tabbed interface: Upload | Quality Metrics | Recommendations
+  
+- ✅ **AI-Powered Recommendations**:
+  - Smart suggestions based on data quality issues
+  - Priority levels (critical/high/medium/low)
+  - Actionable fixes with accordion UI
+  
+- ✅ **Scheduled Report Generation**:
+  - Create scheduled reports (daily/weekly/monthly)
+  - Toggle enable/disable schedules
+  - Format selection (PDF/Excel)
+  - Email delivery option (simulated)
+  - Report history tracking
+  
+- ✅ **Upload History**: Recent uploads with quality scores
 
 ## Notes for Research/Viva
 - "In production, email OTP would use SendGrid/Resend"
 - "In production, regional map would use GeoJSON with ECharts"
 - "ZKP is simulated with challenge-response; production would use snarkjs/circom"
 - "Federated learning is simulated; production would use PySyft/Flower"
+- "Scheduled reports are simulated; production would use APScheduler/Celery"
+
+## Components Created
+- `/app/frontend/src/components/DateRangePicker.jsx`
+- `/app/frontend/src/components/RegionMap.jsx`
 
 ## Prioritized Backlog
 
@@ -72,20 +92,21 @@ B2B Intellica is a full-stack, enterprise-style Federated Business Intelligence 
 - [x] Data upload and validation
 - [x] Date range picker
 - [x] Region-based drill-down
+- [x] Detailed data quality metrics
+- [x] Smart recommendations
+- [x] Scheduled report generation
 
-### P1 (High Priority)
+### P1 (High Priority - For Future)
 - [ ] Real email OTP delivery (production only)
-- [ ] Role-based access control refinement
-- [ ] Data export with custom date ranges
+- [ ] GeoJSON map visualization
+- [ ] Real scheduled job execution (APScheduler)
 
 ### P2 (Medium Priority)
-- [ ] GeoJSON map visualization
-- [ ] Scheduled report generation
-- [ ] Email notifications
+- [ ] Data quality auto-fix suggestions
+- [ ] Custom dashboard widgets
 - [ ] Team collaboration features
 
 ### P3 (Nice to Have)
 - [ ] Mobile responsive improvements
 - [ ] Dark/light theme toggle
-- [ ] Custom dashboard widgets
 - [ ] Integration with real ML models
