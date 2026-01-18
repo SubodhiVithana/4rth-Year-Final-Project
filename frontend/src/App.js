@@ -1,53 +1,105 @@
-import { useEffect } from "react";
-import "@/App.css";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
-import axios from "axios";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { Toaster } from "./components/ui/sonner";
+import { AuthProvider, useAuth } from "./lib/auth";
+import { I18nProvider } from "./lib/i18n";
 
-const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
-const API = `${BACKEND_URL}/api`;
+// Pages
+import LandingPage from "./pages/LandingPage";
+import LoginPage from "./pages/LoginPage";
+import SignupPage from "./pages/SignupPage";
+import RecoveryPage from "./pages/RecoveryPage";
+import CommonDashboard from "./pages/CommonDashboard";
+import TenantSelector from "./pages/TenantSelector";
+import TenantDashboard from "./pages/TenantDashboard";
+import Overview from "./pages/tenant/Overview";
+import Drilldown from "./pages/tenant/Drilldown";
+import Upload from "./pages/tenant/Upload";
+import Forecasting from "./pages/tenant/Forecasting";
+import Reports from "./pages/tenant/Reports";
+import Activity from "./pages/tenant/Activity";
+import Settings from "./pages/tenant/Settings";
 
-const Home = () => {
-  const helloWorldApi = async () => {
-    try {
-      const response = await axios.get(`${API}/`);
-      console.log(response.data.message);
-    } catch (e) {
-      console.error(e, `errored out requesting / api`);
-    }
-  };
+import "./App.css";
 
-  useEffect(() => {
-    helloWorldApi();
-  }, []);
+// Protected Route wrapper
+function ProtectedRoute({ children }) {
+  const { isAuthenticated, loading } = useAuth();
+  
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-neutral-950 flex items-center justify-center">
+        <div className="text-white">Loading...</div>
+      </div>
+    );
+  }
+  
+  if (!isAuthenticated) {
+    return <Navigate to="/login" replace />;
+  }
+  
+  return children;
+}
 
+// Public Route wrapper (redirects to dashboard if authenticated)
+function PublicRoute({ children }) {
+  const { isAuthenticated, loading } = useAuth();
+  
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-neutral-950 flex items-center justify-center">
+        <div className="text-white">Loading...</div>
+      </div>
+    );
+  }
+  
+  if (isAuthenticated) {
+    return <Navigate to="/dashboard" replace />;
+  }
+  
+  return children;
+}
+
+function AppRoutes() {
   return (
-    <div>
-      <header className="App-header">
-        <a
-          className="App-link"
-          href="https://emergent.sh"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <img src="https://avatars.githubusercontent.com/in/1201222?s=120&u=2686cf91179bbafbc7a71bfbc43004cf9ae1acea&v=4" />
-        </a>
-        <p className="mt-5">Building something incredible ~!</p>
-      </header>
-    </div>
+    <Routes>
+      {/* Public routes */}
+      <Route path="/" element={<PublicRoute><LandingPage /></PublicRoute>} />
+      <Route path="/login" element={<PublicRoute><LoginPage /></PublicRoute>} />
+      <Route path="/signup" element={<PublicRoute><SignupPage /></PublicRoute>} />
+      <Route path="/recovery" element={<PublicRoute><RecoveryPage /></PublicRoute>} />
+      
+      {/* Protected routes */}
+      <Route path="/dashboard" element={<ProtectedRoute><CommonDashboard /></ProtectedRoute>} />
+      <Route path="/select-tenant" element={<ProtectedRoute><TenantSelector /></ProtectedRoute>} />
+      
+      {/* Tenant dashboard routes */}
+      <Route path="/tenant/:tenantId" element={<ProtectedRoute><TenantDashboard /></ProtectedRoute>}>
+        <Route index element={<Navigate to="overview" replace />} />
+        <Route path="overview" element={<Overview />} />
+        <Route path="drilldown" element={<Drilldown />} />
+        <Route path="upload" element={<Upload />} />
+        <Route path="forecasting" element={<Forecasting />} />
+        <Route path="reports" element={<Reports />} />
+        <Route path="activity" element={<Activity />} />
+        <Route path="settings" element={<Settings />} />
+      </Route>
+      
+      {/* Catch all */}
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
   );
-};
+}
 
 function App() {
   return (
-    <div className="App">
-      <BrowserRouter>
-        <Routes>
-          <Route path="/" element={<Home />}>
-            <Route index element={<Home />} />
-          </Route>
-        </Routes>
-      </BrowserRouter>
-    </div>
+    <I18nProvider>
+      <AuthProvider>
+        <BrowserRouter>
+          <AppRoutes />
+          <Toaster position="top-right" richColors />
+        </BrowserRouter>
+      </AuthProvider>
+    </I18nProvider>
   );
 }
 

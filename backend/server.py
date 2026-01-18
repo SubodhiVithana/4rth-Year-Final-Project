@@ -1,15 +1,27 @@
-from fastapi import FastAPI, APIRouter
+from fastapi import FastAPI, APIRouter, HTTPException, Depends, UploadFile, File, Query
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
 import os
 import logging
 from pathlib import Path
-from pydantic import BaseModel, Field, ConfigDict
-from typing import List
+from pydantic import BaseModel, Field, ConfigDict, EmailStr
+from typing import List, Optional, Dict, Any
 import uuid
-from datetime import datetime, timezone
-
+from datetime import datetime, timezone, timedelta
+import jwt
+import secrets
+import hashlib
+import json
+import random
+import io
+from reportlab.lib import colors
+from reportlab.lib.pagesizes import letter
+from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph
+from reportlab.lib.styles import getSampleStyleSheet
+from fastapi.responses import StreamingResponse
+import pandas as pd
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
@@ -19,54 +31,905 @@ mongo_url = os.environ['MONGO_URL']
 client = AsyncIOMotorClient(mongo_url)
 db = client[os.environ['DB_NAME']]
 
-# Create the main app without a prefix
-app = FastAPI()
+# JWT Config
+JWT_SECRET = os.environ.get('JWT_SECRET', 'b2b-intellica-secret-key-2024')
+JWT_ALGORITHM = "HS256"
+JWT_EXPIRATION_HOURS = 24
 
-# Create a router with the /api prefix
+# Create the main app
+app = FastAPI(title="B2B Intellica API")
 api_router = APIRouter(prefix="/api")
+security = HTTPBearer()
 
+# Configure logging
+logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
+logger = logging.getLogger(__name__)
 
-# Define Models
-class StatusCheck(BaseModel):
-    model_config = ConfigDict(extra="ignore")  # Ignore MongoDB's _id field
+# ============== MODELS ==============
+
+class TenantCreate(BaseModel):
+    company_name: str
+    registration_no: str
+    industry: str
+    region: str
+    admin_name: str
+    admin_email: EmailStr
+
+class TenantResponse(BaseModel):
+    id: str
+    company_name: str
+    registration_no: str
+    industry: str
+    region: str
+    created_at: str
     
-    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    client_name: str
-    timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+class UserResponse(BaseModel):
+    id: str
+    name: str
+    email: str
+    role: str
+    tenant_id: str
 
-class StatusCheckCreate(BaseModel):
-    client_name: str
+class SignupResponse(BaseModel):
+    tenant: TenantResponse
+    user: UserResponse
+    private_key: str
+    message: str
 
-# Add your routes to the router instead of directly to app
+class ChallengeRequest(BaseModel):
+    email: EmailStr
+    tenant_id: str
+
+class ChallengeResponse(BaseModel):
+    challenge: str
+    message: str
+
+class VerifyRequest(BaseModel):
+    email: EmailStr
+    tenant_id: str
+    challenge: str
+    proof: str
+
+class AuthResponse(BaseModel):
+    token: str
+    user: UserResponse
+    tenants: List[dict]
+
+class OTPSendRequest(BaseModel):
+    email: EmailStr
+
+class OTPVerifyRequest(BaseModel):
+    email: EmailStr
+    otp: str
+
+class RecoveryResponse(BaseModel):
+    private_key: str
+    message: str
+
+class SalesDataUpload(BaseModel):
+    tenant_id: str
+    data: List[Dict[str, Any]]
+
+class DataQualityResponse(BaseModel):
+    total_records: int
+    missing_percentage: float
+    duplicates: int
+    date_range: dict
+    quality_score: float
+    valid: bool
+
+class ForecastRequest(BaseModel):
+    tenant_id: str
+
+class ReportRequest(BaseModel):
+    tenant_id: str
+    report_type: str = "summary"
+    date_from: Optional[str] = None
+    date_to: Optional[str] = None
+
+# ============== HELPERS ==============
+
+def generate_keypair():
+    """Generate simulated ZKP keypair"""
+    private_key = secrets.token_hex(32)
+    public_key = hashlib.sha256(private_key.encode()).hexdigest()
+    return private_key, public_key
+
+def generate_challenge():
+    """Generate ZKP challenge"""
+    return secrets.token_hex(16)
+
+def verify_proof(challenge: str, proof: str, public_key: str) -> bool:
+    """Verify ZKP proof (simulated)"""
+    expected = hashlib.sha256((challenge + public_key).encode()).hexdigest()[:32]
+    return proof == expected
+
+def create_jwt_token(user_id: str, email: str, tenant_ids: List[str]) -> str:
+    """Create JWT token"""
+    payload = {
+        "user_id": user_id,
+        "email": email,
+        "tenant_ids": tenant_ids,
+        "exp": datetime.now(timezone.utc) + timedelta(hours=JWT_EXPIRATION_HOURS),
+        "iat": datetime.now(timezone.utc)
+    }
+    return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
+
+async def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(security)):
+    """Verify JWT and return user"""
+    try:
+        token = credentials.credentials
+        payload = jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITHM])
+        user = await db.users.find_one({"id": payload["user_id"]}, {"_id": 0})
+        if not user:
+            raise HTTPException(status_code=401, detail="User not found")
+        return user
+    except jwt.ExpiredSignatureError:
+        raise HTTPException(status_code=401, detail="Token expired")
+    except jwt.InvalidTokenError:
+        raise HTTPException(status_code=401, detail="Invalid token")
+
+async def log_activity(tenant_id: str, user_id: str, action: str, details: dict = None):
+    """Log activity to audit log"""
+    log_entry = {
+        "id": str(uuid.uuid4()),
+        "tenant_id": tenant_id,
+        "user_id": user_id,
+        "action": action,
+        "details": details or {},
+        "timestamp": datetime.now(timezone.utc).isoformat()
+    }
+    await db.audit_logs.insert_one(log_entry)
+
+# ============== AUTH ROUTES ==============
+
+@api_router.post("/auth/signup", response_model=SignupResponse)
+async def signup(data: TenantCreate):
+    """Create new tenant and admin user with ZKP keypair"""
+    # Check if email already exists
+    existing = await db.users.find_one({"email": data.admin_email})
+    if existing:
+        raise HTTPException(status_code=400, detail="Email already registered")
+    
+    # Generate keypair
+    private_key, public_key = generate_keypair()
+    
+    # Create tenant
+    tenant_id = str(uuid.uuid4())
+    tenant = {
+        "id": tenant_id,
+        "company_name": data.company_name,
+        "registration_no": data.registration_no,
+        "industry": data.industry,
+        "region": data.region,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "updated_at": datetime.now(timezone.utc).isoformat()
+    }
+    await db.tenants.insert_one(tenant)
+    
+    # Create admin user
+    user_id = str(uuid.uuid4())
+    user = {
+        "id": user_id,
+        "name": data.admin_name,
+        "email": data.admin_email,
+        "role": "admin",
+        "tenant_id": tenant_id,
+        "public_key": public_key,
+        "created_at": datetime.now(timezone.utc).isoformat()
+    }
+    await db.users.insert_one(user)
+    
+    # Log activity
+    await log_activity(tenant_id, user_id, "signup", {"company": data.company_name})
+    
+    return SignupResponse(
+        tenant=TenantResponse(**{k: v for k, v in tenant.items() if k != "_id"}),
+        user=UserResponse(id=user_id, name=data.admin_name, email=data.admin_email, role="admin", tenant_id=tenant_id),
+        private_key=private_key,
+        message="Workspace created. Save your private key securely - it will not be shown again."
+    )
+
+@api_router.post("/auth/challenge", response_model=ChallengeResponse)
+async def get_challenge(data: ChallengeRequest):
+    """Generate ZKP challenge for login"""
+    user = await db.users.find_one({"email": data.email, "tenant_id": data.tenant_id})
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    challenge = generate_challenge()
+    
+    # Store challenge temporarily (5 min expiry)
+    await db.zkp_challenges.update_one(
+        {"email": data.email},
+        {"$set": {
+            "challenge": challenge,
+            "expires_at": (datetime.now(timezone.utc) + timedelta(minutes=5)).isoformat()
+        }},
+        upsert=True
+    )
+    
+    return ChallengeResponse(challenge=challenge, message="Generate proof using your private key")
+
+@api_router.post("/auth/verify", response_model=AuthResponse)
+async def verify_login(data: VerifyRequest):
+    """Verify ZKP proof and issue JWT"""
+    user = await db.users.find_one({"email": data.email, "tenant_id": data.tenant_id}, {"_id": 0})
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    # Get stored challenge
+    challenge_doc = await db.zkp_challenges.find_one({"email": data.email})
+    if not challenge_doc or challenge_doc.get("challenge") != data.challenge:
+        raise HTTPException(status_code=400, detail="Invalid or expired challenge")
+    
+    # Verify proof
+    if not verify_proof(data.challenge, data.proof, user["public_key"]):
+        raise HTTPException(status_code=401, detail="Invalid proof")
+    
+    # Delete used challenge
+    await db.zkp_challenges.delete_one({"email": data.email})
+    
+    # Get all tenants user has access to
+    user_tenants = await db.users.find({"email": data.email}, {"_id": 0, "tenant_id": 1, "role": 1}).to_list(100)
+    tenant_ids = [t["tenant_id"] for t in user_tenants]
+    tenants = await db.tenants.find({"id": {"$in": tenant_ids}}, {"_id": 0}).to_list(100)
+    
+    # Create JWT
+    token = create_jwt_token(user["id"], user["email"], tenant_ids)
+    
+    # Log activity
+    await log_activity(data.tenant_id, user["id"], "login", {"method": "ZKP"})
+    
+    return AuthResponse(
+        token=token,
+        user=UserResponse(**{k: v for k, v in user.items() if k in ["id", "name", "email", "role", "tenant_id"]}),
+        tenants=[{"id": t["id"], "company_name": t["company_name"], "role": next((u["role"] for u in user_tenants if u["tenant_id"] == t["id"]), "user")} for t in tenants]
+    )
+
+@api_router.post("/auth/recover/send-otp")
+async def send_recovery_otp(data: OTPSendRequest):
+    """Send OTP for key recovery"""
+    user = await db.users.find_one({"email": data.email})
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    otp = ''.join([str(random.randint(0, 9)) for _ in range(6)])
+    
+    await db.recovery_otps.update_one(
+        {"email": data.email},
+        {"$set": {
+            "otp": otp,
+            "expires_at": (datetime.now(timezone.utc) + timedelta(minutes=10)).isoformat()
+        }},
+        upsert=True
+    )
+    
+    # In production, send email here
+    logger.info(f"Recovery OTP for {data.email}: {otp}")
+    
+    return {"message": "OTP sent to your email", "otp_for_demo": otp}
+
+@api_router.post("/auth/recover/verify-otp", response_model=RecoveryResponse)
+async def verify_recovery_otp(data: OTPVerifyRequest):
+    """Verify OTP and issue new keypair"""
+    otp_doc = await db.recovery_otps.find_one({"email": data.email})
+    if not otp_doc or otp_doc.get("otp") != data.otp:
+        raise HTTPException(status_code=400, detail="Invalid OTP")
+    
+    # Generate new keypair
+    private_key, public_key = generate_keypair()
+    
+    # Update user's public key
+    result = await db.users.update_many(
+        {"email": data.email},
+        {"$set": {"public_key": public_key}}
+    )
+    
+    # Delete OTP
+    await db.recovery_otps.delete_one({"email": data.email})
+    
+    # Log activity
+    user = await db.users.find_one({"email": data.email}, {"_id": 0})
+    if user:
+        await log_activity(user["tenant_id"], user["id"], "key_reissue", {})
+    
+    return RecoveryResponse(
+        private_key=private_key,
+        message="New private key generated. Save it securely - it will not be shown again."
+    )
+
+# ============== COMMON DASHBOARD ROUTES ==============
+
+@api_router.get("/common/industry-trends")
+async def get_industry_trends(user: dict = Depends(get_current_user)):
+    """Get aggregated industry sales trends (anonymized)"""
+    # Simulated aggregated data
+    months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+    return {
+        "trends": [
+            {"month": m, "sales": random.randint(80, 150) * 1000, "growth": round(random.uniform(-5, 15), 2)}
+            for m in months
+        ],
+        "total_sales": random.randint(1000000, 5000000),
+        "avg_growth": round(random.uniform(5, 12), 2)
+    }
+
+@api_router.get("/common/global-forecast")
+async def get_global_forecast(user: dict = Depends(get_current_user)):
+    """Get global federated model forecast"""
+    global_model = await db.global_model.find_one({}, {"_id": 0})
+    if not global_model:
+        global_model = {
+            "version": "1.0.0",
+            "last_round": datetime.now(timezone.utc).isoformat(),
+            "participants": 12,
+            "mae": 0.082,
+            "mape": 8.2
+        }
+    
+    # Generate forecast
+    forecast = [
+        {"month": f"2025-{str(i).zfill(2)}", "predicted": random.randint(100, 200) * 1000}
+        for i in range(1, 13)
+    ]
+    
+    return {"model": global_model, "forecast": forecast}
+
+@api_router.get("/common/top-categories")
+async def get_top_categories(user: dict = Depends(get_current_user)):
+    """Get top performing categories (aggregated)"""
+    categories = ["Electronics", "Machinery", "Textiles", "Chemicals", "Automotive", "Food Processing"]
+    return {
+        "categories": [
+            {"name": c, "sales": random.randint(500000, 2000000), "growth": round(random.uniform(-3, 20), 2)}
+            for c in categories
+        ]
+    }
+
+@api_router.get("/common/top-regions")
+async def get_top_regions(user: dict = Depends(get_current_user)):
+    """Get top performing regions (aggregated)"""
+    regions = ["Western", "Central", "Southern", "Northern", "Eastern", "North Western", "Sabaragamuwa", "Uva"]
+    return {
+        "regions": [
+            {"name": r, "sales": random.randint(300000, 1500000), "contribution": round(random.uniform(5, 20), 2)}
+            for r in regions
+        ]
+    }
+
+@api_router.get("/common/platform-health")
+async def get_platform_health(user: dict = Depends(get_current_user)):
+    """Get platform health metrics"""
+    tenant_count = await db.tenants.count_documents({})
+    global_model = await db.global_model.find_one({}, {"_id": 0}) or {"version": "1.0.0", "last_round": datetime.now(timezone.utc).isoformat()}
+    
+    return {
+        "active_tenants": tenant_count or 12,
+        "model_version": global_model.get("version", "1.0.0"),
+        "last_round": global_model.get("last_round", datetime.now(timezone.utc).isoformat()),
+        "system_status": "healthy",
+        "uptime": "99.9%"
+    }
+
+@api_router.get("/common/announcements")
+async def get_announcements(user: dict = Depends(get_current_user)):
+    """Get platform announcements"""
+    announcements = await db.announcements.find({}, {"_id": 0}).sort("created_at", -1).to_list(10)
+    if not announcements:
+        announcements = [
+            {"id": "1", "title": "Platform Update v2.1", "content": "New drill-down analytics feature launched.", "created_at": datetime.now(timezone.utc).isoformat(), "type": "feature"},
+            {"id": "2", "title": "Federated Round Complete", "content": "Global model updated with 15 participants.", "created_at": (datetime.now(timezone.utc) - timedelta(days=2)).isoformat(), "type": "model"},
+            {"id": "3", "title": "Scheduled Maintenance", "content": "System maintenance on Dec 28, 2AM-4AM.", "created_at": (datetime.now(timezone.utc) - timedelta(days=5)).isoformat(), "type": "maintenance"}
+        ]
+    return {"announcements": announcements}
+
+# ============== TENANT ROUTES ==============
+
+@api_router.get("/tenants")
+async def get_user_tenants(user: dict = Depends(get_current_user)):
+    """Get all tenants user has access to"""
+    user_records = await db.users.find({"email": user["email"]}, {"_id": 0}).to_list(100)
+    tenant_ids = [u["tenant_id"] for u in user_records]
+    tenants = await db.tenants.find({"id": {"$in": tenant_ids}}, {"_id": 0}).to_list(100)
+    
+    return {
+        "tenants": [
+            {**t, "role": next((u["role"] for u in user_records if u["tenant_id"] == t["id"]), "user")}
+            for t in tenants
+        ]
+    }
+
+@api_router.get("/tenant/{tenant_id}/overview")
+async def get_tenant_overview(tenant_id: str, user: dict = Depends(get_current_user)):
+    """Get tenant dashboard overview with KPIs"""
+    # Verify user has access
+    user_tenant = await db.users.find_one({"email": user["email"], "tenant_id": tenant_id})
+    if not user_tenant:
+        raise HTTPException(status_code=403, detail="Access denied")
+    
+    # Get or generate KPIs
+    sales_count = await db.sales_data.count_documents({"tenant_id": tenant_id})
+    
+    kpis = {
+        "total_sales": random.randint(1000000, 5000000) if sales_count == 0 else sales_count * 1500,
+        "growth": round(random.uniform(5, 25), 2),
+        "top_region": random.choice(["Western", "Central", "Southern"]),
+        "top_product": random.choice(["Product A", "Product B", "Product C"]),
+        "forecast_accuracy": round(random.uniform(85, 95), 2),
+        "data_quality_score": round(random.uniform(75, 98), 2)
+    }
+    
+    # Monthly sales chart data
+    months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+    monthly_sales = [{"month": m, "sales": random.randint(50000, 200000)} for m in months]
+    
+    # Regional sales
+    regions = ["Western", "Central", "Southern", "Northern", "Eastern"]
+    regional_sales = [{"region": r, "sales": random.randint(100000, 500000)} for r in regions]
+    
+    # Category sales
+    categories = ["Electronics", "Machinery", "Textiles", "Chemicals"]
+    category_sales = [{"category": c, "sales": random.randint(150000, 400000)} for c in categories]
+    
+    return {
+        "kpis": kpis,
+        "monthly_sales": monthly_sales,
+        "regional_sales": regional_sales,
+        "category_sales": category_sales
+    }
+
+@api_router.get("/tenant/{tenant_id}/sales/details")
+async def get_sales_details(
+    tenant_id: str,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(20, ge=1, le=100),
+    region: Optional[str] = None,
+    category: Optional[str] = None,
+    date_from: Optional[str] = None,
+    date_to: Optional[str] = None,
+    search: Optional[str] = None,
+    user: dict = Depends(get_current_user)
+):
+    """Get detailed sales data with filters for drill-down"""
+    # Verify access
+    user_tenant = await db.users.find_one({"email": user["email"], "tenant_id": tenant_id})
+    if not user_tenant:
+        raise HTTPException(status_code=403, detail="Access denied")
+    
+    # Build query
+    query = {"tenant_id": tenant_id}
+    if region:
+        query["region"] = region
+    if category:
+        query["category"] = category
+    if date_from:
+        query["date"] = {"$gte": date_from}
+    if date_to:
+        query.setdefault("date", {})["$lte"] = date_to
+    if search:
+        query["$or"] = [
+            {"product_name": {"$regex": search, "$options": "i"}},
+            {"customer_name": {"$regex": search, "$options": "i"}}
+        ]
+    
+    # Get data
+    sales = await db.sales_data.find(query, {"_id": 0}).skip((page - 1) * page_size).limit(page_size).to_list(page_size)
+    total = await db.sales_data.count_documents(query)
+    
+    # Generate sample data if none exists
+    if not sales:
+        regions = ["Western", "Central", "Southern", "Northern", "Eastern"]
+        categories = ["Electronics", "Machinery", "Textiles", "Chemicals"]
+        products = ["Product A", "Product B", "Product C", "Product D", "Product E"]
+        customers = ["ABC Corp", "XYZ Ltd", "DEF Industries", "GHI Manufacturing"]
+        
+        sales = [
+            {
+                "id": str(uuid.uuid4()),
+                "tenant_id": tenant_id,
+                "date": f"2024-{str(random.randint(1, 12)).zfill(2)}-{str(random.randint(1, 28)).zfill(2)}",
+                "region": random.choice(regions),
+                "category": random.choice(categories),
+                "product_name": random.choice(products),
+                "customer_name": random.choice(customers),
+                "quantity": random.randint(10, 500),
+                "unit_price": random.randint(100, 5000),
+                "total_amount": random.randint(10000, 500000)
+            }
+            for _ in range(page_size)
+        ]
+        total = 100
+    
+    return {
+        "data": sales,
+        "pagination": {
+            "page": page,
+            "page_size": page_size,
+            "total": total,
+            "total_pages": (total + page_size - 1) // page_size
+        }
+    }
+
+@api_router.post("/tenant/{tenant_id}/upload")
+async def upload_sales_data(tenant_id: str, file: UploadFile = File(...), user: dict = Depends(get_current_user)):
+    """Upload sales data CSV/Excel"""
+    # Verify access
+    user_tenant = await db.users.find_one({"email": user["email"], "tenant_id": tenant_id})
+    if not user_tenant:
+        raise HTTPException(status_code=403, detail="Access denied")
+    
+    # Read file
+    content = await file.read()
+    
+    try:
+        if file.filename.endswith('.csv'):
+            df = pd.read_csv(io.BytesIO(content))
+        elif file.filename.endswith(('.xlsx', '.xls')):
+            df = pd.read_excel(io.BytesIO(content))
+        else:
+            raise HTTPException(status_code=400, detail="Unsupported file format")
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Error reading file: {str(e)}")
+    
+    # Validate data
+    required_columns = ["date", "product_name", "quantity", "unit_price"]
+    missing_cols = [c for c in required_columns if c not in df.columns]
+    if missing_cols:
+        raise HTTPException(status_code=400, detail=f"Missing columns: {missing_cols}")
+    
+    # Calculate data quality
+    total_records = len(df)
+    missing_values = df.isnull().sum().sum()
+    missing_percentage = round((missing_values / (total_records * len(df.columns))) * 100, 2)
+    duplicates = df.duplicated().sum()
+    
+    # Date range
+    date_col = pd.to_datetime(df['date'], errors='coerce')
+    date_range = {
+        "from": str(date_col.min()) if not pd.isna(date_col.min()) else None,
+        "to": str(date_col.max()) if not pd.isna(date_col.max()) else None
+    }
+    
+    # Quality score
+    quality_score = 100 - missing_percentage - (duplicates / total_records * 20)
+    quality_score = max(0, min(100, round(quality_score, 2)))
+    
+    # Store data
+    records = df.to_dict('records')
+    for record in records:
+        record['id'] = str(uuid.uuid4())
+        record['tenant_id'] = tenant_id
+        record['uploaded_by'] = user['id']
+        record['uploaded_at'] = datetime.now(timezone.utc).isoformat()
+        # Convert NaN to None
+        for key, value in record.items():
+            if pd.isna(value):
+                record[key] = None
+    
+    if records:
+        await db.sales_data.insert_many(records)
+    
+    # Update tenant data quality
+    await db.tenants.update_one(
+        {"id": tenant_id},
+        {"$set": {"data_quality_score": quality_score, "last_upload": datetime.now(timezone.utc).isoformat()}}
+    )
+    
+    # Log activity
+    await log_activity(tenant_id, user['id'], "upload", {"records": total_records, "quality_score": quality_score})
+    
+    return DataQualityResponse(
+        total_records=total_records,
+        missing_percentage=missing_percentage,
+        duplicates=duplicates,
+        date_range=date_range,
+        quality_score=quality_score,
+        valid=quality_score >= 70
+    )
+
+@api_router.get("/tenant/{tenant_id}/data-quality")
+async def get_data_quality(tenant_id: str, user: dict = Depends(get_current_user)):
+    """Get current data quality metrics"""
+    user_tenant = await db.users.find_one({"email": user["email"], "tenant_id": tenant_id})
+    if not user_tenant:
+        raise HTTPException(status_code=403, detail="Access denied")
+    
+    sales_count = await db.sales_data.count_documents({"tenant_id": tenant_id})
+    tenant = await db.tenants.find_one({"id": tenant_id}, {"_id": 0})
+    
+    return {
+        "total_records": sales_count,
+        "quality_score": tenant.get("data_quality_score", 85.5) if tenant else 85.5,
+        "last_upload": tenant.get("last_upload") if tenant else None,
+        "missing_percentage": round(random.uniform(1, 5), 2),
+        "duplicates": random.randint(0, 10)
+    }
+
+# ============== FORECASTING ROUTES ==============
+
+@api_router.get("/tenant/{tenant_id}/forecast")
+async def get_tenant_forecast(tenant_id: str, user: dict = Depends(get_current_user)):
+    """Get local and global forecasts"""
+    user_tenant = await db.users.find_one({"email": user["email"], "tenant_id": tenant_id})
+    if not user_tenant:
+        raise HTTPException(status_code=403, detail="Access denied")
+    
+    # Local forecast
+    local_forecast = [
+        {"month": f"2025-{str(i).zfill(2)}", "predicted": random.randint(80, 150) * 1000, "lower": random.randint(60, 80) * 1000, "upper": random.randint(150, 200) * 1000}
+        for i in range(1, 7)
+    ]
+    
+    # Global (federated) forecast
+    global_forecast = [
+        {"month": f"2025-{str(i).zfill(2)}", "predicted": random.randint(90, 140) * 1000}
+        for i in range(1, 7)
+    ]
+    
+    # Model status
+    global_model = await db.global_model.find_one({}, {"_id": 0}) or {
+        "version": "1.2.3",
+        "last_round": datetime.now(timezone.utc).isoformat(),
+        "participants": 15,
+        "mae": 0.078,
+        "mape": 7.8
+    }
+    
+    local_model = await db.local_models.find_one({"tenant_id": tenant_id}, {"_id": 0}) or {
+        "version": "1.0.1",
+        "last_trained": (datetime.now(timezone.utc) - timedelta(days=3)).isoformat(),
+        "mae": 0.092,
+        "mape": 9.2
+    }
+    
+    return {
+        "local_forecast": local_forecast,
+        "global_forecast": global_forecast,
+        "local_model": local_model,
+        "global_model": global_model
+    }
+
+@api_router.post("/tenant/{tenant_id}/train")
+async def run_local_training(tenant_id: str, user: dict = Depends(get_current_user)):
+    """Trigger local model training"""
+    user_tenant = await db.users.find_one({"email": user["email"], "tenant_id": tenant_id})
+    if not user_tenant:
+        raise HTTPException(status_code=403, detail="Access denied")
+    
+    # Simulate training
+    local_model = {
+        "tenant_id": tenant_id,
+        "version": f"1.0.{random.randint(1, 99)}",
+        "last_trained": datetime.now(timezone.utc).isoformat(),
+        "mae": round(random.uniform(0.05, 0.12), 3),
+        "mape": round(random.uniform(5, 12), 2),
+        "status": "completed"
+    }
+    
+    await db.local_models.update_one(
+        {"tenant_id": tenant_id},
+        {"$set": local_model},
+        upsert=True
+    )
+    
+    await log_activity(tenant_id, user['id'], "training", {"model_version": local_model["version"]})
+    
+    return {"message": "Local training completed", "model": local_model}
+
+@api_router.post("/tenant/{tenant_id}/federate")
+async def join_federated_round(tenant_id: str, user: dict = Depends(get_current_user)):
+    """Join federated learning round (simulated)"""
+    user_tenant = await db.users.find_one({"email": user["email"], "tenant_id": tenant_id})
+    if not user_tenant:
+        raise HTTPException(status_code=403, detail="Access denied")
+    
+    # Simulate federated round
+    global_model = await db.global_model.find_one({}, {"_id": 0}) or {"version": "1.0.0", "participants": 0}
+    
+    new_version = f"1.{random.randint(1, 9)}.{random.randint(0, 99)}"
+    updated_model = {
+        "version": new_version,
+        "last_round": datetime.now(timezone.utc).isoformat(),
+        "participants": global_model.get("participants", 0) + 1,
+        "mae": round(random.uniform(0.05, 0.09), 3),
+        "mape": round(random.uniform(5, 9), 2)
+    }
+    
+    await db.global_model.update_one({}, {"$set": updated_model}, upsert=True)
+    await log_activity(tenant_id, user['id'], "federated_round", {"model_version": new_version})
+    
+    return {"message": "Joined federated round successfully", "global_model": updated_model}
+
+# ============== REPORTS ROUTES ==============
+
+@api_router.post("/tenant/{tenant_id}/reports/generate")
+async def generate_report(tenant_id: str, data: ReportRequest, user: dict = Depends(get_current_user)):
+    """Generate report"""
+    user_tenant = await db.users.find_one({"email": user["email"], "tenant_id": tenant_id})
+    if not user_tenant:
+        raise HTTPException(status_code=403, detail="Access denied")
+    
+    tenant = await db.tenants.find_one({"id": tenant_id}, {"_id": 0})
+    
+    report = {
+        "id": str(uuid.uuid4()),
+        "tenant_id": tenant_id,
+        "type": data.report_type,
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "generated_by": user['id'],
+        "company_name": tenant.get("company_name", "Company") if tenant else "Company",
+        "summary": {
+            "total_sales": random.randint(1000000, 5000000),
+            "growth": round(random.uniform(5, 25), 2),
+            "top_products": ["Product A", "Product B", "Product C"],
+            "forecast_accuracy": round(random.uniform(85, 95), 2)
+        }
+    }
+    
+    await db.reports.insert_one(report)
+    await log_activity(tenant_id, user['id'], "report_generate", {"report_id": report["id"]})
+    
+    return report
+
+@api_router.get("/tenant/{tenant_id}/reports/download/{format}")
+async def download_report(tenant_id: str, format: str, user: dict = Depends(get_current_user)):
+    """Download report as PDF or Excel"""
+    user_tenant = await db.users.find_one({"email": user["email"], "tenant_id": tenant_id})
+    if not user_tenant:
+        raise HTTPException(status_code=403, detail="Access denied")
+    
+    tenant = await db.tenants.find_one({"id": tenant_id}, {"_id": 0})
+    company_name = tenant.get("company_name", "Company") if tenant else "Company"
+    
+    # Get sales data
+    sales = await db.sales_data.find({"tenant_id": tenant_id}, {"_id": 0}).to_list(100)
+    if not sales:
+        sales = [
+            {"date": "2024-01-15", "product_name": "Product A", "quantity": 100, "unit_price": 500, "total_amount": 50000},
+            {"date": "2024-02-20", "product_name": "Product B", "quantity": 200, "unit_price": 300, "total_amount": 60000},
+        ]
+    
+    await log_activity(tenant_id, user['id'], "report_download", {"format": format})
+    
+    if format == "pdf":
+        buffer = io.BytesIO()
+        doc = SimpleDocTemplate(buffer, pagesize=letter)
+        styles = getSampleStyleSheet()
+        elements = []
+        
+        elements.append(Paragraph(f"Sales Report - {company_name}", styles['Title']))
+        elements.append(Paragraph(f"Generated: {datetime.now().strftime('%Y-%m-%d %H:%M')}", styles['Normal']))
+        
+        # Table
+        table_data = [["Date", "Product", "Quantity", "Unit Price", "Total"]]
+        for s in sales[:20]:
+            table_data.append([
+                s.get("date", "N/A"),
+                s.get("product_name", "N/A"),
+                str(s.get("quantity", 0)),
+                str(s.get("unit_price", 0)),
+                str(s.get("total_amount", 0))
+            ])
+        
+        table = Table(table_data)
+        table.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, 0), colors.grey),
+            ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke),
+            ('GRID', (0, 0), (-1, -1), 1, colors.black)
+        ]))
+        elements.append(table)
+        
+        doc.build(elements)
+        buffer.seek(0)
+        
+        return StreamingResponse(
+            buffer,
+            media_type="application/pdf",
+            headers={"Content-Disposition": f"attachment; filename=report_{tenant_id}.pdf"}
+        )
+    
+    elif format == "excel":
+        buffer = io.BytesIO()
+        df = pd.DataFrame(sales)
+        df.to_excel(buffer, index=False, engine='openpyxl')
+        buffer.seek(0)
+        
+        return StreamingResponse(
+            buffer,
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={"Content-Disposition": f"attachment; filename=report_{tenant_id}.xlsx"}
+        )
+    
+    raise HTTPException(status_code=400, detail="Invalid format")
+
+# ============== ACTIVITY LOG ROUTES ==============
+
+@api_router.get("/tenant/{tenant_id}/activity")
+async def get_activity_log(
+    tenant_id: str,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(20, ge=1, le=100),
+    action_type: Optional[str] = None,
+    date_from: Optional[str] = None,
+    date_to: Optional[str] = None,
+    user: dict = Depends(get_current_user)
+):
+    """Get activity log for tenant"""
+    user_tenant = await db.users.find_one({"email": user["email"], "tenant_id": tenant_id})
+    if not user_tenant:
+        raise HTTPException(status_code=403, detail="Access denied")
+    
+    query = {"tenant_id": tenant_id}
+    if action_type:
+        query["action"] = action_type
+    if date_from:
+        query["timestamp"] = {"$gte": date_from}
+    if date_to:
+        query.setdefault("timestamp", {})["$lte"] = date_to
+    
+    logs = await db.audit_logs.find(query, {"_id": 0}).sort("timestamp", -1).skip((page - 1) * page_size).limit(page_size).to_list(page_size)
+    total = await db.audit_logs.count_documents(query)
+    
+    # Add sample logs if none exist
+    if not logs:
+        logs = [
+            {"id": str(uuid.uuid4()), "tenant_id": tenant_id, "user_id": user['id'], "action": "login", "details": {"method": "ZKP"}, "timestamp": datetime.now(timezone.utc).isoformat()},
+            {"id": str(uuid.uuid4()), "tenant_id": tenant_id, "user_id": user['id'], "action": "upload", "details": {"records": 500}, "timestamp": (datetime.now(timezone.utc) - timedelta(hours=2)).isoformat()},
+            {"id": str(uuid.uuid4()), "tenant_id": tenant_id, "user_id": user['id'], "action": "training", "details": {"model_version": "1.0.5"}, "timestamp": (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()},
+        ]
+        total = 3
+    
+    return {
+        "logs": logs,
+        "pagination": {
+            "page": page,
+            "page_size": page_size,
+            "total": total,
+            "total_pages": (total + page_size - 1) // page_size
+        }
+    }
+
+# ============== SETTINGS ROUTES ==============
+
+@api_router.get("/tenant/{tenant_id}/users")
+async def get_tenant_users(tenant_id: str, user: dict = Depends(get_current_user)):
+    """Get users for tenant"""
+    user_tenant = await db.users.find_one({"email": user["email"], "tenant_id": tenant_id})
+    if not user_tenant or user_tenant.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Admin access required")
+    
+    users = await db.users.find({"tenant_id": tenant_id}, {"_id": 0, "public_key": 0}).to_list(100)
+    return {"users": users}
+
+@api_router.get("/user/profile")
+async def get_user_profile(user: dict = Depends(get_current_user)):
+    """Get current user profile"""
+    return {
+        "id": user["id"],
+        "name": user["name"],
+        "email": user["email"],
+        "role": user["role"],
+        "tenant_id": user["tenant_id"]
+    }
+
+@api_router.put("/user/profile")
+async def update_user_profile(name: str, user: dict = Depends(get_current_user)):
+    """Update user profile"""
+    await db.users.update_one({"id": user["id"]}, {"$set": {"name": name}})
+    return {"message": "Profile updated"}
+
+# ============== ROOT ==============
+
 @api_router.get("/")
 async def root():
-    return {"message": "Hello World"}
+    return {"message": "B2B Intellica API", "version": "1.0.0"}
 
-@api_router.post("/status", response_model=StatusCheck)
-async def create_status_check(input: StatusCheckCreate):
-    status_dict = input.model_dump()
-    status_obj = StatusCheck(**status_dict)
-    
-    # Convert to dict and serialize datetime to ISO string for MongoDB
-    doc = status_obj.model_dump()
-    doc['timestamp'] = doc['timestamp'].isoformat()
-    
-    _ = await db.status_checks.insert_one(doc)
-    return status_obj
+@api_router.get("/health")
+async def health():
+    return {"status": "healthy"}
 
-@api_router.get("/status", response_model=List[StatusCheck])
-async def get_status_checks():
-    # Exclude MongoDB's _id field from the query results
-    status_checks = await db.status_checks.find({}, {"_id": 0}).to_list(1000)
-    
-    # Convert ISO string timestamps back to datetime objects
-    for check in status_checks:
-        if isinstance(check['timestamp'], str):
-            check['timestamp'] = datetime.fromisoformat(check['timestamp'])
-    
-    return status_checks
-
-# Include the router in the main app
+# Include router
 app.include_router(api_router)
 
 app.add_middleware(
@@ -76,13 +939,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-# Configure logging
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
-)
-logger = logging.getLogger(__name__)
 
 @app.on_event("shutdown")
 async def shutdown_db_client():
