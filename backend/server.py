@@ -767,7 +767,9 @@ async def generate_report(tenant_id: str, data: ReportRequest, user: dict = Depe
         }
     }
     
-    await db.reports.insert_one(report)
+    # Create a copy for insertion to avoid _id mutation
+    report_to_insert = report.copy()
+    await db.reports.insert_one(report_to_insert)
     await log_activity(tenant_id, user['id'], "report_generate", {"report_id": report["id"]})
     
     return report
