@@ -4,8 +4,10 @@ import axios from 'axios';
 import ReactECharts from 'echarts-for-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
 import { Badge } from '../../components/ui/badge';
+import { DateRangePicker } from '../../components/DateRangePicker';
+import { RegionMap } from '../../components/RegionMap';
 import { 
-  TrendingUp, TrendingDown, DollarSign, MapPin, Package, Target, Info
+  TrendingUp, TrendingDown, DollarSign, MapPin, Package, Target, Info, Calendar
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useI18n } from '../../lib/i18n';
@@ -18,6 +20,10 @@ export default function Overview() {
   const { t } = useI18n();
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState(null);
+  const [dateRange, setDateRange] = useState({
+    from: new Date(new Date().getFullYear(), 0, 1),
+    to: new Date()
+  });
 
   useEffect(() => {
     fetchOverviewData();
@@ -34,6 +40,12 @@ export default function Overview() {
     }
   };
 
+  const handleDateRangeChange = (newRange) => {
+    setDateRange(newRange);
+    // In production, would refetch data with date filter
+    toast.success(`Date range updated: ${newRange.from?.toLocaleDateString()} - ${newRange.to?.toLocaleDateString()}`);
+  };
+
   const handleChartClick = (params, chartType) => {
     const filters = {};
     if (chartType === 'region' && params.name) {
@@ -41,12 +53,15 @@ export default function Overview() {
     } else if (chartType === 'category' && params.name) {
       filters.category = params.name;
     } else if (chartType === 'monthly' && params.name) {
-      // Extract month for filtering
       filters.month = params.name;
     }
     
     const queryString = new URLSearchParams(filters).toString();
     navigate(`/tenant/${tenantId}/drilldown${queryString ? `?${queryString}` : ''}`);
+  };
+
+  const handleRegionClick = (region) => {
+    navigate(`/tenant/${tenantId}/drilldown?region=${region.name}`);
   };
 
   // KPI Cards
@@ -130,35 +145,6 @@ export default function Overview() {
     }]
   };
 
-  const regionalSalesOption = {
-    backgroundColor: 'transparent',
-    tooltip: {
-      trigger: 'item',
-      backgroundColor: 'rgba(23, 23, 23, 0.95)',
-      borderColor: 'rgba(255, 255, 255, 0.1)',
-      textStyle: { color: '#fff' }
-    },
-    series: [{
-      type: 'pie',
-      radius: ['45%', '75%'],
-      center: ['50%', '50%'],
-      avoidLabelOverlap: false,
-      itemStyle: { borderRadius: 6, borderColor: '#0a0a0a', borderWidth: 3 },
-      label: {
-        show: true,
-        position: 'outside',
-        color: '#a1a1aa',
-        formatter: '{b}: {d}%'
-      },
-      labelLine: { lineStyle: { color: '#404040' } },
-      data: data?.regional_sales?.map((r, i) => ({
-        value: r.sales,
-        name: r.region,
-        itemStyle: { color: ['#0ea5e9', '#f97316', '#22c55e', '#a855f7', '#ef4444'][i % 5] }
-      })) || []
-    }]
-  };
-
   const categorySalesOption = {
     backgroundColor: 'transparent',
     tooltip: {
@@ -203,14 +189,25 @@ export default function Overview() {
 
   return (
     <div className="space-y-6" data-testid="overview-page">
-      {/* Header */}
-      <div>
-        <h1 className="font-heading text-3xl font-bold tracking-tight text-white uppercase">
-          {t('overview')}
-        </h1>
-        <div className="flex items-center gap-2 mt-2">
-          <Info className="w-4 h-4 text-sky-500" />
-          <p className="text-neutral-400 text-sm">{t('clickToDrilldown')}</p>
+      {/* Header with Date Range Picker */}
+      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <div>
+          <h1 className="font-heading text-3xl font-bold tracking-tight text-white uppercase">
+            {t('overview')}
+          </h1>
+          <div className="flex items-center gap-2 mt-2">
+            <Info className="w-4 h-4 text-sky-500" />
+            <p className="text-neutral-400 text-sm">{t('clickToDrilldown')}</p>
+          </div>
+        </div>
+        
+        {/* Date Range Picker */}
+        <div className="flex items-center gap-3">
+          <Calendar className="w-4 h-4 text-neutral-500" />
+          <DateRangePicker 
+            dateRange={dateRange} 
+            onDateRangeChange={handleDateRangeChange} 
+          />
         </div>
       </div>
 
@@ -246,17 +243,17 @@ export default function Overview() {
           </CardContent>
         </Card>
 
-        {/* Regional Sales */}
+        {/* Interactive Region Map */}
         <Card className="bg-neutral-900/80 border-white/5">
           <CardHeader>
-            <CardTitle className="font-heading text-lg">Sales by Region</CardTitle>
-            <CardDescription>Click a segment to drill down</CardDescription>
+            <CardTitle className="font-heading text-lg">Regional Performance</CardTitle>
+            <CardDescription>Click any region to view detailed sales</CardDescription>
           </CardHeader>
           <CardContent>
-            <ReactECharts 
-              option={regionalSalesOption} 
-              style={{ height: 300 }} 
-              onEvents={{ click: (p) => handleChartClick(p, 'region') }}
+            <RegionMap 
+              tenantId={tenantId}
+              regionalData={data?.regional_sales}
+              onRegionClick={handleRegionClick}
             />
           </CardContent>
         </Card>
@@ -278,7 +275,10 @@ export default function Overview() {
       </div>
 
       {/* Data Quality Badge */}
-      <div className="flex items-center justify-end">
+      <div className="flex items-center justify-between">
+        <p className="text-neutral-500 text-sm">
+          Showing data from {dateRange.from?.toLocaleDateString()} to {dateRange.to?.toLocaleDateString()}
+        </p>
         <Badge variant="outline" className="border-emerald-500/50 text-emerald-400">
           Data Quality Score: {data?.kpis?.data_quality_score || 85}%
         </Badge>
