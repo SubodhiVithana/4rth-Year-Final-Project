@@ -40,17 +40,28 @@ B2B Intellica is a full-stack, enterprise-style Federated Business Intelligence 
 - ✅ Landing Page (hero, features, demo video placeholder)
 - ✅ Login Page (ZKP challenge-response)
 - ✅ Signup Page (tenant + admin + keypair generation)
-- ✅ Recovery Page (OTP-based key recovery)
+- ✅ Recovery Page (OTP-based key recovery - simulated for demo)
 - ✅ Common Dashboard (aggregated metrics)
 - ✅ Tenant Selector
 - ✅ Tenant Dashboard Shell with navigation
-- ✅ Overview (KPIs + clickable charts)
+- ✅ Overview (KPIs + clickable charts + DATE RANGE PICKER + REGION MAP)
 - ✅ Drill-down Analytics (filterable data table)
 - ✅ Upload & Data Quality
 - ✅ Forecasting (local vs global model comparison)
 - ✅ Reports (generate + download)
 - ✅ Activity Log (audit trail)
 - ✅ Settings (profile, language, security, users)
+
+### New Features Added (Update 2)
+- ✅ **Date Range Picker**: shadcn/ui calendar with range selection in Overview
+- ✅ **Interactive Region Map**: 9 Sri Lankan provinces with color-coded cards, click-to-filter drill-down
+- ✅ **OTP Simulation**: Clear UI showing demo OTP for research purposes
+
+## Notes for Research/Viva
+- "In production, email OTP would use SendGrid/Resend"
+- "In production, regional map would use GeoJSON with ECharts"
+- "ZKP is simulated with challenge-response; production would use snarkjs/circom"
+- "Federated learning is simulated; production would use PySyft/Flower"
 
 ## Prioritized Backlog
 
@@ -59,15 +70,16 @@ B2B Intellica is a full-stack, enterprise-style Federated Business Intelligence 
 - [x] Multi-tenant data isolation
 - [x] Basic dashboard functionality
 - [x] Data upload and validation
+- [x] Date range picker
+- [x] Region-based drill-down
 
 ### P1 (High Priority)
-- [ ] Real email OTP delivery (currently shows OTP in response for demo)
+- [ ] Real email OTP delivery (production only)
 - [ ] Role-based access control refinement
 - [ ] Data export with custom date ranges
-- [ ] Dashboard date range picker
 
 ### P2 (Medium Priority)
-- [ ] Advanced drill-down with map visualization
+- [ ] GeoJSON map visualization
 - [ ] Scheduled report generation
 - [ ] Email notifications
 - [ ] Team collaboration features
@@ -77,9 +89,3 @@ B2B Intellica is a full-stack, enterprise-style Federated Business Intelligence 
 - [ ] Dark/light theme toggle
 - [ ] Custom dashboard widgets
 - [ ] Integration with real ML models
-
-## Next Tasks
-1. Add real email service for OTP delivery
-2. Implement date range picker for dashboard filtering
-3. Add more detailed data quality metrics
-4. Enhance chart interactivity
