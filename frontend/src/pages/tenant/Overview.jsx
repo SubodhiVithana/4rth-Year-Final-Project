@@ -245,18 +245,46 @@ export default function Overview() {
           </CardContent>
         </Card>
 
-        {/* Interactive Region Map */}
+        {/* Interactive Region Map with Toggle */}
         <Card className="bg-neutral-900/80 border-white/5">
           <CardHeader>
-            <CardTitle className="font-heading text-lg">Regional Performance</CardTitle>
-            <CardDescription>Click any region to view detailed sales</CardDescription>
+            <div className="flex items-center justify-between">
+              <div>
+                <CardTitle className="font-heading text-lg">Regional Performance</CardTitle>
+                <CardDescription>Click any region to view detailed sales</CardDescription>
+              </div>
+              <Tabs defaultValue="geo" className="w-auto">
+                <TabsList className="bg-neutral-800 h-8">
+                  <TabsTrigger value="geo" className="text-xs h-6 data-[state=active]:bg-sky-600">
+                    <Map className="w-3 h-3 mr-1" />
+                    Map
+                  </TabsTrigger>
+                  <TabsTrigger value="cards" className="text-xs h-6 data-[state=active]:bg-sky-600">
+                    <LayoutGrid className="w-3 h-3 mr-1" />
+                    Cards
+                  </TabsTrigger>
+                </TabsList>
+              </Tabs>
+            </div>
           </CardHeader>
           <CardContent>
-            <RegionMap 
-              tenantId={tenantId}
-              regionalData={data?.regional_sales}
-              onRegionClick={handleRegionClick}
-            />
+            <Tabs defaultValue="geo">
+              <TabsContent value="geo" className="mt-0">
+                <GeoMapSriLanka 
+                  tenantId={tenantId}
+                  regionalData={data?.regional_sales}
+                  onRegionClick={handleRegionClick}
+                  height={350}
+                />
+              </TabsContent>
+              <TabsContent value="cards" className="mt-0">
+                <RegionMap 
+                  tenantId={tenantId}
+                  regionalData={data?.regional_sales}
+                  onRegionClick={handleRegionClick}
+                />
+              </TabsContent>
+            </Tabs>
           </CardContent>
         </Card>
 
