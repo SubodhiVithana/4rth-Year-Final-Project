@@ -114,7 +114,7 @@ export function GeoMapSriLanka({ tenantId, regionalData, onRegionClick, height =
       realtime: false,
       calculable: true,
       inRange: {
-        color: ['#1e3a5f', '#0ea5e9', '#22d3ee']
+        color: ['#1e3a5f', '#2563eb', '#0ea5e9', '#06b6d4', '#22d3ee']
       },
       textStyle: { color: '#a1a1aa' },
       left: 'left',
@@ -133,6 +133,7 @@ export function GeoMapSriLanka({ tenantId, regionalData, onRegionClick, height =
           show: true,
           color: '#fff',
           fontSize: 10,
+          fontWeight: 'bold',
           formatter: (params) => {
             const words = params.name.split(' ');
             return words.length > 1 ? words[0] : params.name;
@@ -141,21 +142,21 @@ export function GeoMapSriLanka({ tenantId, regionalData, onRegionClick, height =
         itemStyle: {
           areaColor: '#1e3a5f',
           borderColor: '#0ea5e9',
-          borderWidth: 1
+          borderWidth: 2
         },
         emphasis: {
           label: { show: true, color: '#fff', fontSize: 12, fontWeight: 'bold' },
           itemStyle: {
-            areaColor: '#f97316',
-            borderColor: '#fff',
-            borderWidth: 2,
-            shadowBlur: 20,
-            shadowColor: 'rgba(249, 115, 22, 0.5)'
+            areaColor: '#2563eb',
+            borderColor: '#22d3ee',
+            borderWidth: 3,
+            shadowBlur: 25,
+            shadowColor: 'rgba(14, 165, 233, 0.6)'
           }
         },
         select: {
           label: { show: true, color: '#fff' },
-          itemStyle: { areaColor: '#f97316' }
+          itemStyle: { areaColor: '#0ea5e9' }
         },
         data: mapData
       }
