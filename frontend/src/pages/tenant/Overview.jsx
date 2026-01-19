@@ -4,10 +4,12 @@ import axios from 'axios';
 import ReactECharts from 'echarts-for-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
 import { Badge } from '../../components/ui/badge';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs';
 import { DateRangePicker } from '../../components/DateRangePicker';
 import { RegionMap } from '../../components/RegionMap';
+import { GeoMapSriLanka } from '../../components/GeoMapSriLanka';
 import { 
-  TrendingUp, TrendingDown, DollarSign, MapPin, Package, Target, Info, Calendar
+  TrendingUp, TrendingDown, DollarSign, MapPin, Package, Target, Info, Calendar, Map, LayoutGrid
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useI18n } from '../../lib/i18n';
