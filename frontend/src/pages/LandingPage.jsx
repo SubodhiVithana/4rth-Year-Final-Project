@@ -53,22 +53,11 @@ export default function LandingPage() {
               {t('title')}
             </span>
           </div>
-          <div className="flex items-center gap-4">
-            <Button 
-              variant="ghost" 
-              className="text-neutral-400 hover:text-white"
-              onClick={() => navigate('/login')}
-              data-testid="nav-login-btn"
-            >
-              {t('login')}
-            </Button>
-            <Button 
-              className="bg-sky-600 hover:bg-sky-500 text-white font-bold uppercase tracking-wider"
-              onClick={() => navigate('/signup')}
-              data-testid="nav-signup-btn"
-            >
-              {t('signup')}
-            </Button>
+          {/* Navigation links only - no duplicate login/signup */}
+          <div className="flex items-center gap-6">
+            <a href="#features" className="text-neutral-400 hover:text-white transition-colors text-sm">Features</a>
+            <a href="#how-it-works" className="text-neutral-400 hover:text-white transition-colors text-sm">How It Works</a>
+            <a href="#" onClick={(e) => { e.preventDefault(); setShowVideo(true); }} className="text-neutral-400 hover:text-white transition-colors text-sm">Demo</a>
           </div>
         </div>
       </nav>
