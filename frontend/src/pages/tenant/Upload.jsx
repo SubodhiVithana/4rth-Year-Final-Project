@@ -315,6 +315,10 @@ export default function Upload() {
             <BarChart3 className="w-4 h-4 mr-2" />
             Quality Metrics
           </TabsTrigger>
+          <TabsTrigger value="autofix" className="data-[state=active]:bg-sky-600">
+            <Wrench className="w-4 h-4 mr-2" />
+            Auto-Fix
+          </TabsTrigger>
           <TabsTrigger value="recommendations" className="data-[state=active]:bg-sky-600">
             <Lightbulb className="w-4 h-4 mr-2" />
             Recommendations
