@@ -8,15 +8,48 @@ import { Progress } from '../../components/ui/progress';
 import { Badge } from '../../components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '../../components/ui/accordion';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '../../components/ui/dialog';
 import { 
   Upload as UploadIcon, FileSpreadsheet, CheckCircle, AlertTriangle, X, 
   FileText, Calendar, Database, Loader2, TrendingUp, AlertCircle, 
-  Lightbulb, BarChart3, Clock, Shield, Zap
+  Lightbulb, BarChart3, Clock, Shield, Zap, Wrench, Play, Sparkles
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useI18n } from '../../lib/i18n';
 
 const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
+
+// Auto-fix options
+const autoFixOptions = [
+  { 
+    id: 'fill_missing', 
+    name: 'Fill Missing Values', 
+    description: 'Replace null/empty values with defaults (0 for numbers, "Unknown" for text)',
+    icon: Sparkles,
+    color: 'text-sky-500'
+  },
+  { 
+    id: 'remove_duplicates', 
+    name: 'Remove Duplicates', 
+    description: 'Delete duplicate records, keeping the first occurrence',
+    icon: X,
+    color: 'text-orange-500'
+  },
+  { 
+    id: 'trim_whitespace', 
+    name: 'Trim Whitespace', 
+    description: 'Remove leading/trailing spaces from text fields',
+    icon: Wrench,
+    color: 'text-purple-500'
+  },
+  { 
+    id: 'standardize_dates', 
+    name: 'Standardize Dates', 
+    description: 'Convert all dates to ISO format (YYYY-MM-DD)',
+    icon: Calendar,
+    color: 'text-emerald-500'
+  }
+];
 
 // Data Quality Recommendations based on issues
 const getRecommendations = (quality) => {
@@ -29,7 +62,8 @@ const getRecommendations = (quality) => {
       description: `${quality.missing_percentage}% of data is missing. Consider cleaning your source data.`,
       action: 'Use data imputation or collect missing fields before upload.',
       icon: AlertTriangle,
-      priority: 'high'
+      priority: 'high',
+      fixType: 'fill_missing'
     });
   }
   
@@ -40,7 +74,8 @@ const getRecommendations = (quality) => {
       description: `${quality.duplicates} duplicate records detected.`,
       action: 'Review and remove duplicates to improve model accuracy.',
       icon: AlertCircle,
-      priority: 'medium'
+      priority: 'medium',
+      fixType: 'remove_duplicates'
     });
   }
   
