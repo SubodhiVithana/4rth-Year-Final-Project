@@ -1,0 +1,77 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": { "name": "Western", "code": "WP", "capital": "Colombo" },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[79.83, 7.21], [80.18, 7.21], [80.18, 6.75], [79.83, 6.75], [79.83, 7.21]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": { "name": "Central", "code": "CP", "capital": "Kandy" },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[80.18, 7.65], [80.95, 7.65], [80.95, 7.0], [80.18, 7.0], [80.18, 7.65]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": { "name": "Southern", "code": "SP", "capital": "Galle" },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[80.0, 6.75], [80.85, 6.75], [80.85, 5.92], [80.0, 5.92], [80.0, 6.75]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": { "name": "Northern", "code": "NP", "capital": "Jaffna" },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[79.7, 9.85], [80.45, 9.85], [80.45, 8.85], [79.7, 8.85], [79.7, 9.85]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": { "name": "Eastern", "code": "EP", "capital": "Trincomalee" },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[80.95, 8.85], [81.88, 8.85], [81.88, 7.0], [80.95, 7.0], [80.95, 8.85]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": { "name": "North Western", "code": "NW", "capital": "Kurunegala" },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[79.7, 8.35], [80.45, 8.35], [80.45, 7.21], [79.7, 7.21], [79.7, 8.35]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": { "name": "North Central", "code": "NC", "capital": "Anuradhapura" },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[80.0, 8.85], [80.95, 8.85], [80.95, 7.65], [80.0, 7.65], [80.0, 8.85]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": { "name": "Uva", "code": "UV", "capital": "Badulla" },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[80.85, 7.35], [81.45, 7.35], [81.45, 6.55], [80.85, 6.55], [80.85, 7.35]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": { "name": "Sabaragamuwa", "code": "SG", "capital": "Ratnapura" },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[80.18, 7.0], [80.85, 7.0], [80.85, 6.35], [80.18, 6.35], [80.18, 7.0]]]
+      }
+    }
+  ]
+}
