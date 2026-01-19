@@ -502,6 +502,119 @@ export default function Upload() {
           </Card>
         </TabsContent>
 
+        {/* Auto-Fix Tab */}
+        <TabsContent value="autofix">
+          <Card className="bg-neutral-900/80 border-white/5">
+            <CardHeader>
+              <CardTitle className="font-heading text-lg flex items-center gap-2">
+                <Wrench className="w-5 h-5 text-orange-500" />
+                Auto-Fix Data Quality Issues
+              </CardTitle>
+              <CardDescription>Automatically clean and fix common data issues</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-6">
+              {/* Fix Options */}
+              <div className="grid md:grid-cols-2 gap-4">
+                {autoFixOptions.map((fix) => (
+                  <div
+                    key={fix.id}
+                    className={`p-4 rounded-sm border cursor-pointer transition-all ${
+                      selectedFixes.includes(fix.id)
+                        ? 'border-sky-500 bg-sky-500/10'
+                        : 'border-white/10 bg-neutral-800 hover:border-white/30'
+                    }`}
+                    onClick={() => toggleFix(fix.id)}
+                  >
+                    <div className="flex items-start gap-3">
+                      <div className={`w-10 h-10 rounded-sm bg-neutral-700 flex items-center justify-center ${selectedFixes.includes(fix.id) ? 'bg-sky-500/20' : ''}`}>
+                        <fix.icon className={`w-5 h-5 ${fix.color}`} />
+                      </div>
+                      <div className="flex-1">
+                        <div className="flex items-center justify-between">
+                          <h4 className="text-white font-medium">{fix.name}</h4>
+                          <div className={`w-5 h-5 rounded border ${selectedFixes.includes(fix.id) ? 'bg-sky-500 border-sky-500' : 'border-white/30'} flex items-center justify-center`}>
+                            {selectedFixes.includes(fix.id) && <CheckCircle className="w-4 h-4 text-white" />}
+                          </div>
+                        </div>
+                        <p className="text-neutral-400 text-sm mt-1">{fix.description}</p>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Run Fixes Button */}
+              <div className="flex items-center justify-between p-4 bg-neutral-800 rounded-sm">
+                <div>
+                  <p className="text-white font-medium">{selectedFixes.length} fixes selected</p>
+                  <p className="text-neutral-400 text-sm">Run selected fixes to improve data quality</p>
+                </div>
+                <Button
+                  onClick={handleRunAllFixes}
+                  disabled={selectedFixes.length === 0 || fixing}
+                  className="bg-orange-600 hover:bg-orange-500"
+                  data-testid="run-fixes-btn"
+                >
+                  {fixing ? (
+                    <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Running...</>
+                  ) : (
+                    <><Play className="w-4 h-4 mr-2" />Run Fixes</>
+                  )}
+                </Button>
+              </div>
+
+              {/* Fix Results */}
+              {fixResults.length > 0 && (
+                <div className="space-y-2">
+                  <h4 className="text-white font-medium">Fix Results</h4>
+                  {fixResults.map((result, i) => (
+                    <div key={i} className={`p-3 rounded-sm flex items-center justify-between ${result.status === 'failed' ? 'bg-red-950/30 border border-red-500/30' : 'bg-emerald-950/30 border border-emerald-500/30'}`}>
+                      <div className="flex items-center gap-2">
+                        {result.status === 'failed' ? (
+                          <X className="w-4 h-4 text-red-500" />
+                        ) : (
+                          <CheckCircle className="w-4 h-4 text-emerald-500" />
+                        )}
+                        <span className="text-white">{result.fix_type.replace('_', ' ')}</span>
+                      </div>
+                      <span className={result.status === 'failed' ? 'text-red-400' : 'text-emerald-400'}>
+                        {result.status === 'failed' ? 'Failed' : `${result.records_affected} records fixed`}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* Quick Fix Buttons */}
+              <div className="border-t border-white/10 pt-4">
+                <h4 className="text-neutral-400 text-sm uppercase tracking-wider mb-3">Quick Actions</h4>
+                <div className="flex flex-wrap gap-2">
+                  {autoFixOptions.map((fix) => (
+                    <Button
+                      key={fix.id}
+                      variant="outline"
+                      size="sm"
+                      className="border-white/20 text-white"
+                      onClick={() => handleAutoFix(fix.id)}
+                      disabled={fixing}
+                    >
+                      <fix.icon className={`w-4 h-4 mr-2 ${fix.color}`} />
+                      {fix.name}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+
+              <Alert className="bg-sky-950/30 border-sky-500/30">
+                <Shield className="h-4 w-4 text-sky-500" />
+                <AlertDescription className="text-sky-200 text-sm">
+                  Auto-fix operations are non-destructive for most cases. A backup is recommended before running fixes on production data.
+                </AlertDescription>
+              </Alert>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
         {/* Recommendations Tab */}
         <TabsContent value="recommendations">
           <Card className="bg-neutral-900/80 border-white/5">
@@ -544,6 +657,17 @@ export default function Upload() {
                         <AlertTitle className="text-sky-400">Recommended Action</AlertTitle>
                         <AlertDescription className="text-neutral-300">{rec.action}</AlertDescription>
                       </Alert>
+                      {rec.fixType && (
+                        <Button
+                          size="sm"
+                          className="mt-3 bg-sky-600 hover:bg-sky-500"
+                          onClick={() => handleAutoFix(rec.fixType)}
+                          disabled={fixing}
+                        >
+                          <Wrench className="w-4 h-4 mr-2" />
+                          Auto-Fix This Issue
+                        </Button>
+                      )}
                     </AccordionContent>
                   </AccordionItem>
                 ))}
