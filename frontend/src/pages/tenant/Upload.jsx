@@ -140,6 +140,10 @@ export default function Upload() {
   const [dataQuality, setDataQuality] = useState(null);
   const [currentQuality, setCurrentQuality] = useState(null);
   const [uploadHistory, setUploadHistory] = useState([]);
+  const [showAutoFixDialog, setShowAutoFixDialog] = useState(false);
+  const [fixing, setFixing] = useState(false);
+  const [selectedFixes, setSelectedFixes] = useState([]);
+  const [fixResults, setFixResults] = useState([]);
 
   useEffect(() => {
     fetchCurrentQuality();
@@ -152,6 +156,64 @@ export default function Upload() {
     } catch (error) {
       console.error('Failed to fetch data quality');
     }
+  };
+
+  const handleAutoFix = async (fixType) => {
+    setFixing(true);
+    try {
+      const response = await axios.post(`${API}/tenant/${tenantId}/data-quality/auto-fix`, {
+        fix_type: fixType
+      });
+      
+      setFixResults(prev => [...prev, {
+        fix_type: fixType,
+        records_affected: response.data.records_affected,
+        new_score: response.data.new_quality_score
+      }]);
+      
+      toast.success(`Fixed ${response.data.records_affected} records!`);
+      
+      // Refresh quality data
+      fetchCurrentQuality();
+    } catch (error) {
+      toast.error(`Auto-fix failed: ${error.response?.data?.detail || 'Unknown error'}`);
+    } finally {
+      setFixing(false);
+    }
+  };
+
+  const handleRunAllFixes = async () => {
+    setFixing(true);
+    setFixResults([]);
+    
+    for (const fix of selectedFixes) {
+      try {
+        const response = await axios.post(`${API}/tenant/${tenantId}/data-quality/auto-fix`, {
+          fix_type: fix
+        });
+        setFixResults(prev => [...prev, {
+          fix_type: fix,
+          records_affected: response.data.records_affected,
+          status: 'success'
+        }]);
+      } catch (error) {
+        setFixResults(prev => [...prev, {
+          fix_type: fix,
+          status: 'failed',
+          error: error.response?.data?.detail
+        }]);
+      }
+    }
+    
+    toast.success('All selected fixes completed!');
+    fetchCurrentQuality();
+    setFixing(false);
+  };
+
+  const toggleFix = (fixId) => {
+    setSelectedFixes(prev => 
+      prev.includes(fixId) ? prev.filter(f => f !== fixId) : [...prev, fixId]
+    );
   };
 
   const handleFileSelect = (e) => {
