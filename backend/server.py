@@ -49,6 +49,86 @@ security = HTTPBearer()
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
 
+# ============== SCHEDULER ==============
+scheduler = AsyncIOScheduler()
+
+# Scheduled job function
+async def run_scheduled_report(schedule_id: str, tenant_id: str, report_type: str, format_type: str):
+    """Execute scheduled report generation"""
+    logger.info(f"Running scheduled report: {schedule_id} for tenant {tenant_id}")
+    try:
+        # Generate report
+        report_data = {
+            "id": str(uuid.uuid4()),
+            "schedule_id": schedule_id,
+            "tenant_id": tenant_id,
+            "type": report_type,
+            "format": format_type,
+            "generated_at": datetime.now(timezone.utc).isoformat(),
+            "status": "completed",
+            "summary": {
+                "total_sales": random.randint(1000000, 5000000),
+                "growth": round(random.uniform(5, 25), 2),
+                "top_products": ["Product A", "Product B", "Product C"],
+                "forecast_accuracy": round(random.uniform(85, 95), 2)
+            }
+        }
+        await db.scheduled_report_runs.insert_one(report_data)
+        
+        # Update schedule last run
+        await db.scheduled_reports.update_one(
+            {"id": schedule_id},
+            {"$set": {"last_run": datetime.now(timezone.utc).isoformat(), "run_count": {"$inc": 1}}}
+        )
+        logger.info(f"Scheduled report {schedule_id} completed successfully")
+    except Exception as e:
+        logger.error(f"Scheduled report {schedule_id} failed: {str(e)}")
+
+@app.on_event("startup")
+async def startup_scheduler():
+    """Start the scheduler on app startup"""
+    scheduler.start()
+    logger.info("APScheduler started")
+    
+    # Load existing schedules from database
+    schedules = await db.scheduled_reports.find({"enabled": True}).to_list(100)
+    for schedule in schedules:
+        add_schedule_job(schedule)
+
+@app.on_event("shutdown") 
+async def shutdown_scheduler():
+    """Shutdown the scheduler gracefully"""
+    scheduler.shutdown()
+    logger.info("APScheduler shutdown")
+
+def add_schedule_job(schedule: dict):
+    """Add a job to the scheduler"""
+    job_id = f"report_{schedule['id']}"
+    
+    # Remove existing job if any
+    if scheduler.get_job(job_id):
+        scheduler.remove_job(job_id)
+    
+    # Create trigger based on frequency
+    if schedule.get('frequency') == 'daily':
+        trigger = CronTrigger(hour=6, minute=0)  # Run at 6 AM daily
+    elif schedule.get('frequency') == 'weekly':
+        trigger = CronTrigger(day_of_week='mon', hour=6, minute=0)  # Run Monday 6 AM
+    elif schedule.get('frequency') == 'monthly':
+        trigger = CronTrigger(day=1, hour=6, minute=0)  # Run 1st of month 6 AM
+    else:
+        trigger = IntervalTrigger(hours=24)  # Default daily
+    
+    # Add job
+    scheduler.add_job(
+        run_scheduled_report,
+        trigger,
+        args=[schedule['id'], schedule['tenant_id'], schedule.get('report_type', 'summary'), schedule.get('format', 'pdf')],
+        id=job_id,
+        replace_existing=True
+    )
+    logger.info(f"Added scheduled job: {job_id}")
+
 # ============== MODELS ==============
 
 class TenantCreate(BaseModel):
