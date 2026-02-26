@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="9" failures="1" skipped="0" tests="23" time="4.112" timestamp="2026-02-26T06:30:42.872330+00:00" hostname="agent-env-60c048bf-366d-4ddc-9aad-dd0e5fe99ba9"><testcase classname="test_b2b_intellica.TestHealthEndpoints" name="test_root_endpoint" time="0.166" /><testcase classname="test_b2b_intellica.TestHealthEndpoints" name="test_health_endpoint" time="0.142" /><testcase classname="test_b2b_intellica.TestLookupRegNo" name="test_lookup_regno_existing_user" time="0.116" /><testcase classname="test_b2b_intellica.TestLookupRegNo" name="test_lookup_regno_nonexistent_email" time="0.105" /><testcase classname="test_b2b_intellica.TestLookupRegNo" name="test_lookup_regno_invalid_email_format" time="0.101" /><testcase classname="test_b2b_intellica.TestZKPAuthFlow" name="test_get_challenge_success" time="0.147" /><testcase classname="test_b2b_intellica.TestZKPAuthFlow" name="test_get_challenge_wrong_regno" time="0.114" /><testcase classname="test_b2b_intellica.TestZKPAuthFlow" name="test_get_challenge_wrong_email" time="0.108" /><testcase classname="test_b2b_intellica.TestZKPAuthFlow" name="test_full_login_flow" time="0.243"><failure message="AssertionError: Verify failed: {&quot;detail&quot;:&quot;Invalid proof&quot;}&#10;assert 401 == 200&#10; +  where 401 = &lt;Response [401]&gt;.status_code">test_b2b_intellica.py:127: in test_full_login_flow
+    assert verify_response.status_code == 200, f"Verify failed: {verify_response.text}"
+E   AssertionError: Verify failed: {"detail":"Invalid proof"}
+E   assert 401 == 200
+E    +  where 401 = &lt;Response [401]&gt;.status_code</failure></testcase><testcase classname="test_b2b_intellica.TestZKPAuthFlow" name="test_verify_with_invalid_proof" time="0.230" /><testcase classname="test_b2b_intellica.TestSignupFlow" name="test_signup_creates_tenant_and_user" time="0.105" /><testcase classname="test_b2b_intellica.TestSignupFlow" name="test_signup_duplicate_email_fails" time="0.143" /><testcase classname="test_b2b_intellica.TestTenantIsolation" name="test_tenant_overview_access_own_data" time="0.216"><error message="failed on setup with &quot;assert 401 == 200&#10; +  where 401 = &lt;Response [401]&gt;.status_code&quot;">test_b2b_intellica.py:233: in auth_token_and_tenant
+    assert verify_response.status_code == 200
+E   assert 401 == 200
+E    +  where 401 = &lt;Response [401]&gt;.status_code</error></testcase><testcase classname="test_b2b_intellica.TestTenantIsolation" name="test_tenant_access_other_tenant_blocked" time="0.200"><error message="failed on setup with &quot;assert 401 == 200&#10; +  where 401 = &lt;Response [401]&gt;.status_code&quot;">test_b2b_intellica.py:233: in auth_token_and_tenant
+    assert verify_response.status_code == 200
+E   assert 401 == 200
+E    +  where 401 = &lt;Response [401]&gt;.status_code</error></testcase><testcase classname="test_b2b_intellica.TestMLEndpoints" name="test_analyze_dataset_endpoint" time="0.199"><error message="failed on setup with &quot;KeyError: 'token'&quot;">test_b2b_intellica.py:282: in auth_token_and_tenant
+    return data["token"], data["tenant"]["id"]
+           ^^^^^^^^^^^^^
+E   KeyError: 'token'</error></testcase><testcase classname="test_b2b_intellica.TestReportsEndpoints" name="test_generate_report" time="0.198"><error message="failed on setup with &quot;KeyError: 'token'&quot;">test_b2b_intellica.py:325: in auth_token_and_tenant
+    return data["token"], data["tenant"]["id"]
+           ^^^^^^^^^^^^^
+E   KeyError: 'token'</error></testcase><testcase classname="test_b2b_intellica.TestReportsEndpoints" name="test_download_csv_report" time="0.209"><error message="failed on setup with &quot;KeyError: 'token'&quot;">test_b2b_intellica.py:325: in auth_token_and_tenant
+    return data["token"], data["tenant"]["id"]
+           ^^^^^^^^^^^^^
+E   KeyError: 'token'</error></testcase><testcase classname="test_b2b_intellica.TestReportsEndpoints" name="test_download_pdf_report" time="0.205"><error message="failed on setup with &quot;KeyError: 'token'&quot;">test_b2b_intellica.py:325: in auth_token_and_tenant
+    return data["token"], data["tenant"]["id"]
+           ^^^^^^^^^^^^^
+E   KeyError: 'token'</error></testcase><testcase classname="test_b2b_intellica.TestCommonDashboardEndpoints" name="test_industry_trends" time="0.213"><error message="failed on setup with &quot;KeyError: 'token'&quot;">test_b2b_intellica.py:380: in auth_token
+    return verify_response.json()["token"]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'token'</error></testcase><testcase classname="test_b2b_intellica.TestCommonDashboardEndpoints" name="test_global_forecast" time="0.210"><error message="failed on setup with &quot;KeyError: 'token'&quot;">test_b2b_intellica.py:380: in auth_token
+    return verify_response.json()["token"]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'token'</error></testcase><testcase classname="test_b2b_intellica.TestCommonDashboardEndpoints" name="test_platform_health" time="0.231"><error message="failed on setup with &quot;KeyError: 'token'&quot;">test_b2b_intellica.py:380: in auth_token
+    return verify_response.json()["token"]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'token'</error></testcase><testcase classname="test_b2b_intellica.TestRecoveryFlow" name="test_send_recovery_otp" time="0.132" /><testcase classname="test_b2b_intellica.TestRecoveryFlow" name="test_send_recovery_otp_unregistered_email" time="0.109" /></testsuite></testsuites>
