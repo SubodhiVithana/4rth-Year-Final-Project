@@ -6,9 +6,13 @@ import { Button } from '../../components/ui/button';
 import { Progress } from '../../components/ui/progress';
 import { Alert, AlertDescription } from '../../components/ui/alert';
 import { Slider } from '../../components/ui/slider';
+import { Switch } from '../../components/ui/switch';
+import { Label } from '../../components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/select';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs';
 import { 
   LineChart, Brain, Zap, CheckCircle, AlertCircle, Loader2, 
-  Download, TrendingUp, Target, BarChart3
+  Download, TrendingUp, Target, BarChart3, Settings, Sliders
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useI18n } from '../../lib/i18n';
@@ -24,6 +28,27 @@ export default function Training() {
   const [analysis, setAnalysis] = useState(null);
   const [results, setResults] = useState(null);
   const [forecastPeriods, setForecastPeriods] = useState(6);
+  const [selectedModel, setSelectedModel] = useState('auto');
+  const [trainingMode, setTrainingMode] = useState('auto'); // 'auto' or 'advanced'
+
+  // Hyperparameters state
+  const [hyperparams, setHyperparams] = useState({
+    // Prophet
+    prophet_yearly_seasonality: true,
+    prophet_weekly_seasonality: false,
+    prophet_daily_seasonality: false,
+    prophet_seasonality_mode: 'additive',
+    prophet_changepoint_prior_scale: 0.05,
+    // ARIMA
+    arima_p: 1,
+    arima_d: 1,
+    arima_q: 1,
+    // Exponential Smoothing
+    es_trend: 'add',
+    es_seasonal: 'add',
+    es_seasonal_periods: 12,
+    es_damped_trend: false
+  });
 
   // ML Models info
   const models = [
@@ -61,6 +86,7 @@ export default function Training() {
     try {
       const response = await axios.post(`${API}/tenant/${tenantId}/ml/analyze-dataset`);
       setAnalysis(response.data);
+      setSelectedModel(response.data.recommended_model);
       toast.success(`Analysis complete! Recommended: ${response.data.recommended_model}`);
     } catch (error) {
       toast.error(error.response?.data?.detail || 'Analysis failed');
@@ -78,9 +104,21 @@ export default function Training() {
     setTraining(true);
 
     try {
-      const response = await axios.post(
-        `${API}/tenant/${tenantId}/ml/train?model_name=auto&forecast_periods=${forecastPeriods}`
-      );
+      let response;
+      
+      if (trainingMode === 'advanced' && selectedModel !== 'auto') {
+        // Use advanced endpoint with hyperparameters
+        response = await axios.post(
+          `${API}/tenant/${tenantId}/ml/train-advanced?model_name=${encodeURIComponent(selectedModel)}&forecast_periods=${forecastPeriods}`,
+          hyperparams
+        );
+      } else {
+        // Use standard endpoint
+        response = await axios.post(
+          `${API}/tenant/${tenantId}/ml/train?model_name=${selectedModel}&forecast_periods=${forecastPeriods}`
+        );
+      }
+      
       setResults(response.data);
       toast.success('Training complete!');
     } catch (error) {
@@ -108,13 +146,221 @@ export default function Training() {
     toast.success('Forecast downloaded');
   };
 
+  // Prophet Hyperparameters UI
+  const ProphetHyperparams = () => (
+    <div className="space-y-4 p-4 bg-slate-800 rounded-lg">
+      <h4 className="text-white font-medium flex items-center gap-2">
+        <Brain className="w-4 h-4 text-cyan-500" />
+        Prophet Parameters
+      </h4>
+      
+      <div className="grid grid-cols-3 gap-4">
+        <div className="flex items-center justify-between">
+          <Label className="text-slate-400 text-sm">Yearly Seasonality</Label>
+          <Switch
+            checked={hyperparams.prophet_yearly_seasonality}
+            onCheckedChange={(v) => setHyperparams({...hyperparams, prophet_yearly_seasonality: v})}
+          />
+        </div>
+        <div className="flex items-center justify-between">
+          <Label className="text-slate-400 text-sm">Weekly Seasonality</Label>
+          <Switch
+            checked={hyperparams.prophet_weekly_seasonality}
+            onCheckedChange={(v) => setHyperparams({...hyperparams, prophet_weekly_seasonality: v})}
+          />
+        </div>
+        <div className="flex items-center justify-between">
+          <Label className="text-slate-400 text-sm">Daily Seasonality</Label>
+          <Switch
+            checked={hyperparams.prophet_daily_seasonality}
+            onCheckedChange={(v) => setHyperparams({...hyperparams, prophet_daily_seasonality: v})}
+          />
+        </div>
+      </div>
+
+      <div className="space-y-2">
+        <Label className="text-slate-400 text-sm">Seasonality Mode</Label>
+        <Select 
+          value={hyperparams.prophet_seasonality_mode} 
+          onValueChange={(v) => setHyperparams({...hyperparams, prophet_seasonality_mode: v})}
+        >
+          <SelectTrigger className="bg-slate-700 border-slate-600 text-white">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent className="bg-slate-800 border-slate-700">
+            <SelectItem value="additive" className="text-white">Additive</SelectItem>
+            <SelectItem value="multiplicative" className="text-white">Multiplicative</SelectItem>
+          </SelectContent>
+        </Select>
+        <p className="text-slate-500 text-xs">Use multiplicative for data where seasonality scales with trend</p>
+      </div>
+
+      <div className="space-y-2">
+        <div className="flex justify-between">
+          <Label className="text-slate-400 text-sm">Changepoint Prior Scale</Label>
+          <span className="text-cyan-400 text-sm font-mono">{hyperparams.prophet_changepoint_prior_scale}</span>
+        </div>
+        <Slider
+          value={[hyperparams.prophet_changepoint_prior_scale * 100]}
+          onValueChange={([v]) => setHyperparams({...hyperparams, prophet_changepoint_prior_scale: v / 100})}
+          min={1}
+          max={50}
+          step={1}
+          className="w-full"
+        />
+        <p className="text-slate-500 text-xs">Higher values allow more flexibility in trend changes (0.01-0.5)</p>
+      </div>
+    </div>
+  );
+
+  // ARIMA Hyperparameters UI
+  const ARIMAHyperparams = () => (
+    <div className="space-y-4 p-4 bg-slate-800 rounded-lg">
+      <h4 className="text-white font-medium flex items-center gap-2">
+        <BarChart3 className="w-4 h-4 text-emerald-500" />
+        ARIMA Parameters (p, d, q)
+      </h4>
+      
+      <div className="grid grid-cols-3 gap-4">
+        <div className="space-y-2">
+          <div className="flex justify-between">
+            <Label className="text-slate-400 text-sm">p (AR Order)</Label>
+            <span className="text-emerald-400 text-sm font-mono">{hyperparams.arima_p}</span>
+          </div>
+          <Slider
+            value={[hyperparams.arima_p]}
+            onValueChange={([v]) => setHyperparams({...hyperparams, arima_p: v})}
+            min={0}
+            max={5}
+            step={1}
+            className="w-full"
+          />
+          <p className="text-slate-500 text-xs">Auto-regressive order</p>
+        </div>
+
+        <div className="space-y-2">
+          <div className="flex justify-between">
+            <Label className="text-slate-400 text-sm">d (Differencing)</Label>
+            <span className="text-emerald-400 text-sm font-mono">{hyperparams.arima_d}</span>
+          </div>
+          <Slider
+            value={[hyperparams.arima_d]}
+            onValueChange={([v]) => setHyperparams({...hyperparams, arima_d: v})}
+            min={0}
+            max={2}
+            step={1}
+            className="w-full"
+          />
+          <p className="text-slate-500 text-xs">Differencing order for stationarity</p>
+        </div>
+
+        <div className="space-y-2">
+          <div className="flex justify-between">
+            <Label className="text-slate-400 text-sm">q (MA Order)</Label>
+            <span className="text-emerald-400 text-sm font-mono">{hyperparams.arima_q}</span>
+          </div>
+          <Slider
+            value={[hyperparams.arima_q]}
+            onValueChange={([v]) => setHyperparams({...hyperparams, arima_q: v})}
+            min={0}
+            max={5}
+            step={1}
+            className="w-full"
+          />
+          <p className="text-slate-500 text-xs">Moving average order</p>
+        </div>
+      </div>
+
+      <Alert className="bg-slate-700/50 border-slate-600">
+        <AlertCircle className="h-4 w-4 text-slate-400" />
+        <AlertDescription className="text-slate-300 text-sm">
+          Common orders: (1,1,1) for simple data, (2,1,2) for complex patterns. 
+          Lower AIC/BIC values indicate better fit.
+        </AlertDescription>
+      </Alert>
+    </div>
+  );
+
+  // Exponential Smoothing Hyperparameters UI
+  const ESHyperparams = () => (
+    <div className="space-y-4 p-4 bg-slate-800 rounded-lg">
+      <h4 className="text-white font-medium flex items-center gap-2">
+        <TrendingUp className="w-4 h-4 text-amber-500" />
+        Exponential Smoothing Parameters
+      </h4>
+      
+      <div className="grid grid-cols-2 gap-4">
+        <div className="space-y-2">
+          <Label className="text-slate-400 text-sm">Trend Component</Label>
+          <Select 
+            value={hyperparams.es_trend} 
+            onValueChange={(v) => setHyperparams({...hyperparams, es_trend: v})}
+          >
+            <SelectTrigger className="bg-slate-700 border-slate-600 text-white">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent className="bg-slate-800 border-slate-700">
+              <SelectItem value="add" className="text-white">Additive</SelectItem>
+              <SelectItem value="mul" className="text-white">Multiplicative</SelectItem>
+              <SelectItem value="none" className="text-white">None</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div className="space-y-2">
+          <Label className="text-slate-400 text-sm">Seasonal Component</Label>
+          <Select 
+            value={hyperparams.es_seasonal} 
+            onValueChange={(v) => setHyperparams({...hyperparams, es_seasonal: v})}
+          >
+            <SelectTrigger className="bg-slate-700 border-slate-600 text-white">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent className="bg-slate-800 border-slate-700">
+              <SelectItem value="add" className="text-white">Additive</SelectItem>
+              <SelectItem value="mul" className="text-white">Multiplicative</SelectItem>
+              <SelectItem value="none" className="text-white">None</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+
+      <div className="space-y-2">
+        <div className="flex justify-between">
+          <Label className="text-slate-400 text-sm">Seasonal Periods</Label>
+          <span className="text-amber-400 text-sm font-mono">{hyperparams.es_seasonal_periods}</span>
+        </div>
+        <Slider
+          value={[hyperparams.es_seasonal_periods]}
+          onValueChange={([v]) => setHyperparams({...hyperparams, es_seasonal_periods: v})}
+          min={4}
+          max={24}
+          step={1}
+          className="w-full"
+        />
+        <p className="text-slate-500 text-xs">Number of periods in a complete seasonal cycle (12 for monthly data)</p>
+      </div>
+
+      <div className="flex items-center justify-between p-3 bg-slate-700/50 rounded-lg">
+        <div>
+          <Label className="text-slate-300 text-sm">Damped Trend</Label>
+          <p className="text-slate-500 text-xs">Dampens trend to avoid unrealistic long-term forecasts</p>
+        </div>
+        <Switch
+          checked={hyperparams.es_damped_trend}
+          onCheckedChange={(v) => setHyperparams({...hyperparams, es_damped_trend: v})}
+        />
+      </div>
+    </div>
+  );
+
   return (
     <div className="space-y-6" data-testid="training-page">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-bold text-white">Training & Forecasting</h1>
-          <p className="text-slate-400 mt-1">Auto-select best ML model for your data</p>
+          <p className="text-slate-400 mt-1">Auto-select or fine-tune ML models for your data</p>
         </div>
         {results && (
           <div className="flex gap-3">
@@ -135,22 +381,36 @@ export default function Training() {
         {models.map((model, i) => (
           <Card 
             key={i} 
-            className={`bg-slate-900 border-slate-800 ${
+            className={`bg-slate-900 border-slate-800 cursor-pointer transition-all ${
               analysis?.recommended_model === model.name 
                 ? 'ring-2 ring-cyan-500' 
+                : selectedModel === model.name && trainingMode === 'advanced'
+                ? 'ring-2 ring-emerald-500'
                 : ''
             }`}
+            onClick={() => {
+              if (trainingMode === 'advanced' && model.name !== 'Naive Baseline') {
+                setSelectedModel(model.name);
+              }
+            }}
           >
             <CardContent className="p-4">
               <div className="flex items-center gap-3 mb-3">
                 <div className={`w-10 h-10 rounded-lg bg-${model.color}-500/20 flex items-center justify-center`}>
                   <model.icon className={`w-5 h-5 text-${model.color}-500`} />
                 </div>
-                {analysis?.recommended_model === model.name && (
-                  <span className="px-2 py-0.5 bg-cyan-500/20 text-cyan-400 text-xs rounded-full">
-                    Recommended
-                  </span>
-                )}
+                <div className="flex flex-col">
+                  {analysis?.recommended_model === model.name && (
+                    <span className="px-2 py-0.5 bg-cyan-500/20 text-cyan-400 text-xs rounded-full w-fit">
+                      Recommended
+                    </span>
+                  )}
+                  {selectedModel === model.name && trainingMode === 'advanced' && (
+                    <span className="px-2 py-0.5 bg-emerald-500/20 text-emerald-400 text-xs rounded-full w-fit mt-1">
+                      Selected
+                    </span>
+                  )}
+                </div>
               </div>
               <h3 className="text-white font-medium">{model.name}</h3>
               <p className="text-slate-500 text-sm mt-1">{model.description}</p>
@@ -261,6 +521,51 @@ export default function Training() {
             <CardDescription>Generate predictions using recommended model</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
+            {/* Training Mode Tabs */}
+            <Tabs value={trainingMode} onValueChange={setTrainingMode} className="w-full">
+              <TabsList className="grid grid-cols-2 bg-slate-800">
+                <TabsTrigger value="auto" className="data-[state=active]:bg-cyan-600">
+                  <Zap className="w-4 h-4 mr-2" />
+                  Auto
+                </TabsTrigger>
+                <TabsTrigger value="advanced" className="data-[state=active]:bg-emerald-600">
+                  <Sliders className="w-4 h-4 mr-2" />
+                  Advanced
+                </TabsTrigger>
+              </TabsList>
+
+              <TabsContent value="auto" className="mt-4 space-y-4">
+                <Alert className="bg-cyan-950/30 border-cyan-500/30">
+                  <Brain className="h-4 w-4 text-cyan-500" />
+                  <AlertDescription className="text-cyan-300 text-sm">
+                    Auto mode uses the recommended model with optimized default parameters.
+                  </AlertDescription>
+                </Alert>
+              </TabsContent>
+
+              <TabsContent value="advanced" className="mt-4 space-y-4">
+                {/* Model Selector for Advanced Mode */}
+                <div className="space-y-2">
+                  <Label className="text-slate-300">Select Model to Tune</Label>
+                  <Select value={selectedModel} onValueChange={setSelectedModel}>
+                    <SelectTrigger className="bg-slate-800 border-slate-700 text-white">
+                      <SelectValue placeholder="Select a model" />
+                    </SelectTrigger>
+                    <SelectContent className="bg-slate-800 border-slate-700">
+                      <SelectItem value="Prophet" className="text-white">Prophet</SelectItem>
+                      <SelectItem value="ARIMA" className="text-white">ARIMA</SelectItem>
+                      <SelectItem value="Exponential Smoothing" className="text-white">Exponential Smoothing</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                {/* Hyperparameter Controls */}
+                {selectedModel === 'Prophet' && <ProphetHyperparams />}
+                {selectedModel === 'ARIMA' && <ARIMAHyperparams />}
+                {selectedModel === 'Exponential Smoothing' && <ESHyperparams />}
+              </TabsContent>
+            </Tabs>
+
             {/* Forecast Periods */}
             <div>
               <div className="flex justify-between mb-2">
@@ -280,13 +585,19 @@ export default function Training() {
             <Button
               onClick={handleTrain}
               disabled={training || !analysis}
-              className="w-full bg-emerald-600 hover:bg-emerald-500 font-semibold py-5"
+              className={`w-full font-semibold py-5 ${
+                trainingMode === 'advanced' 
+                  ? 'bg-emerald-600 hover:bg-emerald-500' 
+                  : 'bg-cyan-600 hover:bg-cyan-500'
+              }`}
               data-testid="train-btn"
             >
               {training ? (
                 <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Training Models...</>
               ) : (
-                <><Zap className="mr-2 h-4 w-4" />Run Training</>
+                <><Zap className="mr-2 h-4 w-4" />
+                  {trainingMode === 'advanced' ? `Train ${selectedModel}` : 'Run Training'}
+                </>
               )}
             </Button>
 
@@ -309,9 +620,31 @@ export default function Training() {
             <CardTitle className="text-white">Forecast Results</CardTitle>
             <CardDescription>
               Model used: {results.model_used} • {forecastPeriods} months forecast
+              {results.hyperparameters && (
+                <span className="ml-2 text-emerald-400">
+                  (Custom Parameters)
+                </span>
+              )}
             </CardDescription>
           </CardHeader>
           <CardContent>
+            {/* Show Hyperparameters if used */}
+            {results.hyperparameters && (
+              <div className="mb-6 p-4 bg-slate-800 rounded-lg">
+                <h4 className="text-white font-medium mb-2 flex items-center gap-2">
+                  <Settings className="w-4 h-4 text-emerald-500" />
+                  Hyperparameters Used
+                </h4>
+                <div className="flex flex-wrap gap-2">
+                  {Object.entries(results.hyperparameters).map(([key, value]) => (
+                    <span key={key} className="px-2 py-1 bg-slate-700 text-slate-300 text-xs rounded">
+                      {key}: <span className="text-emerald-400">{String(value)}</span>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {/* Model Comparison */}
             <div className="grid md:grid-cols-4 gap-4 mb-6">
               {Object.entries(results.results).map(([model, data], i) => (
@@ -333,6 +666,24 @@ export default function Training() {
                       <p className="text-slate-500">MAPE</p>
                       <p className="text-white font-mono">{data.metrics.mape}%</p>
                     </div>
+                    {data.metrics.aic && (
+                      <div>
+                        <p className="text-slate-500">AIC</p>
+                        <p className="text-white font-mono">{data.metrics.aic}</p>
+                      </div>
+                    )}
+                    {data.metrics.bic && (
+                      <div>
+                        <p className="text-slate-500">BIC</p>
+                        <p className="text-white font-mono">{data.metrics.bic}</p>
+                      </div>
+                    )}
+                    {data.metrics.sse && (
+                      <div className="col-span-2">
+                        <p className="text-slate-500">SSE</p>
+                        <p className="text-white font-mono">{data.metrics.sse.toLocaleString()}</p>
+                      </div>
+                    )}
                   </div>
                 </div>
               ))}
