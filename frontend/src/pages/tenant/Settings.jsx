@@ -6,13 +6,8 @@ import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs';
-import { Badge } from '../../components/ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../components/ui/table';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/select';
-import { Alert, AlertDescription } from '../../components/ui/alert';
-import { 
-  User, Globe, Shield, Users, Save, Loader2, Key, AlertTriangle
-} from 'lucide-react';
+import { User, Globe, Shield, Users, Loader2, Save } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '../../lib/auth';
 import { useI18n, languageNames } from '../../lib/i18n';
@@ -22,20 +17,20 @@ const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
 export default function Settings() {
   const { tenantId } = useParams();
   const { user } = useAuth();
-  const { t, language, setLanguage, languages } = useI18n();
+  const { language, setLanguage, languages } = useI18n();
   
-  const [loading, setLoading] = useState(false);
-  const [profileName, setProfileName] = useState(user?.name || '');
+  const [name, setName] = useState(user?.name || '');
+  const [saving, setSaving] = useState(false);
   const [tenantUsers, setTenantUsers] = useState([]);
   const [loadingUsers, setLoadingUsers] = useState(false);
 
   useEffect(() => {
     if (user?.role === 'admin') {
-      fetchTenantUsers();
+      fetchUsers();
     }
   }, [tenantId, user]);
 
-  const fetchTenantUsers = async () => {
+  const fetchUsers = async () => {
     setLoadingUsers(true);
     try {
       const response = await axios.get(`${API}/tenant/${tenantId}/users`);
@@ -48,95 +43,93 @@ export default function Settings() {
   };
 
   const handleSaveProfile = async () => {
-    setLoading(true);
+    setSaving(true);
     try {
-      await axios.put(`${API}/user/profile?name=${encodeURIComponent(profileName)}`);
-      toast.success('Profile updated successfully');
+      await axios.put(`${API}/user/profile?name=${encodeURIComponent(name)}`);
+      toast.success('Profile updated!');
     } catch (error) {
       toast.error('Failed to update profile');
     } finally {
-      setLoading(false);
+      setSaving(false);
     }
   };
 
   return (
     <div className="space-y-6" data-testid="settings-page">
-      {/* Header */}
       <div>
-        <h1 className="font-heading text-3xl font-bold tracking-tight text-white uppercase">
-          {t('settings')}
-        </h1>
-        <p className="text-neutral-400 mt-1">Manage your profile, language, and security settings</p>
+        <h1 className="text-3xl font-bold text-white">Settings</h1>
+        <p className="text-slate-400 mt-1">Manage your profile and preferences</p>
       </div>
 
       <Tabs defaultValue="profile" className="space-y-6">
-        <TabsList className="bg-neutral-900 border border-white/10">
-          <TabsTrigger value="profile" className="data-[state=active]:bg-sky-600" data-testid="tab-profile">
+        <TabsList className="bg-slate-900 border border-slate-800">
+          <TabsTrigger value="profile" className="data-[state=active]:bg-cyan-600">
             <User className="w-4 h-4 mr-2" />
-            {t('profile')}
+            Profile
           </TabsTrigger>
-          <TabsTrigger value="language" className="data-[state=active]:bg-sky-600" data-testid="tab-language">
+          <TabsTrigger value="language" className="data-[state=active]:bg-cyan-600">
             <Globe className="w-4 h-4 mr-2" />
-            {t('language')}
+            Language
           </TabsTrigger>
-          <TabsTrigger value="security" className="data-[state=active]:bg-sky-600" data-testid="tab-security">
+          <TabsTrigger value="security" className="data-[state=active]:bg-cyan-600">
             <Shield className="w-4 h-4 mr-2" />
-            {t('security')}
+            Security
           </TabsTrigger>
           {user?.role === 'admin' && (
-            <TabsTrigger value="users" className="data-[state=active]:bg-sky-600" data-testid="tab-users">
+            <TabsTrigger value="users" className="data-[state=active]:bg-cyan-600">
               <Users className="w-4 h-4 mr-2" />
-              {t('usersRoles')}
+              Users
             </TabsTrigger>
           )}
         </TabsList>
 
         {/* Profile Tab */}
         <TabsContent value="profile">
-          <Card className="bg-neutral-900/80 border-white/5">
+          <Card className="bg-slate-900 border-slate-800 max-w-lg">
             <CardHeader>
-              <CardTitle className="font-heading text-lg flex items-center gap-2">
-                <User className="w-5 h-5 text-sky-500" />
-                {t('profile')}
-              </CardTitle>
-              <CardDescription>Update your account information</CardDescription>
+              <CardTitle className="text-white">Profile Information</CardTitle>
+              <CardDescription>Update your personal details</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="grid md:grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label className="text-neutral-300">Name</Label>
-                  <Input
-                    value={profileName}
-                    onChange={(e) => setProfileName(e.target.value)}
-                    className="bg-black/50 border-white/10 text-white"
-                    data-testid="profile-name-input"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label className="text-neutral-300">Email</Label>
-                  <Input
-                    value={user?.email || ''}
-                    disabled
-                    className="bg-black/50 border-white/10 text-neutral-500"
-                  />
-                </div>
+              <div className="space-y-2">
+                <Label className="text-slate-300">Name</Label>
+                <Input
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  className="bg-slate-800 border-slate-700 text-white"
+                />
               </div>
-              <div className="flex items-center gap-4">
-                <div className="space-y-1">
-                  <Label className="text-neutral-300">Role</Label>
-                  <Badge className={user?.role === 'admin' ? 'bg-orange-500' : 'bg-sky-500'}>
-                    {user?.role}
-                  </Badge>
-                </div>
+              <div className="space-y-2">
+                <Label className="text-slate-300">Email</Label>
+                <Input
+                  value={user?.email || ''}
+                  disabled
+                  className="bg-slate-800 border-slate-700 text-slate-500"
+                />
               </div>
-              <Button 
+              <div className="space-y-2">
+                <Label className="text-slate-300">Role</Label>
+                <Input
+                  value={user?.role || ''}
+                  disabled
+                  className="bg-slate-800 border-slate-700 text-slate-500 capitalize"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label className="text-slate-300">Registration Number</Label>
+                <Input
+                  value={user?.registration_no || ''}
+                  disabled
+                  className="bg-slate-800 border-slate-700 text-slate-500 font-mono"
+                />
+              </div>
+              <Button
                 onClick={handleSaveProfile}
-                disabled={loading}
-                className="bg-sky-600 hover:bg-sky-500"
-                data-testid="save-profile-btn"
+                disabled={saving}
+                className="bg-cyan-600 hover:bg-cyan-500"
               >
-                {loading ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
-                {t('save')}
+                {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+                Save Changes
               </Button>
             </CardContent>
           </Card>
@@ -144,49 +137,24 @@ export default function Settings() {
 
         {/* Language Tab */}
         <TabsContent value="language">
-          <Card className="bg-neutral-900/80 border-white/5">
+          <Card className="bg-slate-900 border-slate-800 max-w-lg">
             <CardHeader>
-              <CardTitle className="font-heading text-lg flex items-center gap-2">
-                <Globe className="w-5 h-5 text-orange-500" />
-                {t('language')}
-              </CardTitle>
+              <CardTitle className="text-white">Language Preference</CardTitle>
               <CardDescription>Choose your preferred language</CardDescription>
             </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="space-y-2">
-                <Label className="text-neutral-300">Display Language</Label>
-                <Select value={language} onValueChange={setLanguage}>
-                  <SelectTrigger className="w-64 bg-black/50 border-white/10 text-white" data-testid="language-select">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent className="bg-neutral-900 border-white/10">
-                    {languages.map(lang => (
-                      <SelectItem key={lang} value={lang} className="text-white hover:bg-white/10">
-                        {languageNames[lang]}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              
-              <div className="grid grid-cols-3 gap-4 mt-6">
-                {languages.map(lang => (
-                  <Card 
+            <CardContent>
+              <div className="grid grid-cols-3 gap-4">
+                {languages.map((lang) => (
+                  <Button
                     key={lang}
-                    className={`cursor-pointer transition-all ${
-                      language === lang 
-                        ? 'bg-sky-600/20 border-sky-500' 
-                        : 'bg-neutral-800 border-white/10 hover:border-white/30'
-                    }`}
+                    variant={language === lang ? 'default' : 'outline'}
                     onClick={() => setLanguage(lang)}
+                    className={language === lang 
+                      ? 'bg-cyan-600 hover:bg-cyan-500' 
+                      : 'border-slate-700 text-white hover:bg-slate-800'}
                   >
-                    <CardContent className="p-4 text-center">
-                      <p className="text-2xl mb-2">{lang === 'en' ? '🇬🇧' : lang === 'si' ? '🇱🇰' : '🇱🇰'}</p>
-                      <p className={`font-medium ${language === lang ? 'text-sky-400' : 'text-white'}`}>
-                        {languageNames[lang]}
-                      </p>
-                    </CardContent>
-                  </Card>
+                    {languageNames[lang]}
+                  </Button>
                 ))}
               </div>
             </CardContent>
@@ -195,105 +163,67 @@ export default function Settings() {
 
         {/* Security Tab */}
         <TabsContent value="security">
-          <Card className="bg-neutral-900/80 border-white/5">
+          <Card className="bg-slate-900 border-slate-800 max-w-lg">
             <CardHeader>
-              <CardTitle className="font-heading text-lg flex items-center gap-2">
-                <Shield className="w-5 h-5 text-emerald-500" />
-                {t('security')}
-              </CardTitle>
-              <CardDescription>Manage your security settings and sessions</CardDescription>
+              <CardTitle className="text-white">Security Settings</CardTitle>
+              <CardDescription>Manage your authentication</CardDescription>
             </CardHeader>
-            <CardContent className="space-y-6">
-              {/* ZKP Info */}
-              <div className="p-4 bg-neutral-800 rounded-sm space-y-3">
-                <div className="flex items-center gap-2">
-                  <Key className="w-5 h-5 text-orange-500" />
-                  <h3 className="font-medium text-white">Zero-Knowledge Proof Authentication</h3>
-                </div>
-                <p className="text-neutral-400 text-sm">
-                  Your account is secured with ZKP authentication. Your private key is never stored on our servers.
+            <CardContent className="space-y-4">
+              <div className="p-4 bg-slate-800 rounded-lg">
+                <h4 className="text-white font-medium mb-2">Zero-Knowledge Proof Authentication</h4>
+                <p className="text-slate-400 text-sm">
+                  Your account uses cryptographic key-pair authentication. 
+                  If you lose your private key, use the recovery process.
                 </p>
-                <Badge className="bg-emerald-500/20 text-emerald-400 border-emerald-500/50">
-                  ZKP Enabled
-                </Badge>
               </div>
-
-              {/* Active Sessions (placeholder) */}
-              <div className="space-y-3">
-                <h3 className="font-medium text-white">Active Sessions</h3>
-                <div className="p-4 bg-neutral-800 rounded-sm flex items-center justify-between">
-                  <div>
-                    <p className="text-white">Current Session</p>
-                    <p className="text-neutral-500 text-sm">Started: {new Date().toLocaleString()}</p>
-                  </div>
-                  <Badge className="bg-emerald-500">Active</Badge>
-                </div>
-              </div>
-
-              {/* Key Recovery */}
-              <Alert className="bg-orange-950/30 border-orange-500/30">
-                <AlertTriangle className="h-4 w-4 text-orange-500" />
-                <AlertDescription className="text-orange-200">
-                  Lost your private key? Use the <a href="/recovery" className="underline">Key Recovery</a> page to generate a new one via OTP verification.
-                </AlertDescription>
-              </Alert>
+              <Button
+                variant="outline"
+                className="border-amber-500/50 text-amber-400 hover:bg-amber-500/20"
+                onClick={() => window.location.href = '/auth'}
+              >
+                <Shield className="mr-2 h-4 w-4" />
+                Re-issue Private Key
+              </Button>
             </CardContent>
           </Card>
         </TabsContent>
 
-        {/* Users & Roles Tab (Admin only) */}
+        {/* Users Tab (Admin only) */}
         {user?.role === 'admin' && (
           <TabsContent value="users">
-            <Card className="bg-neutral-900/80 border-white/5">
+            <Card className="bg-slate-900 border-slate-800">
               <CardHeader>
-                <CardTitle className="font-heading text-lg flex items-center gap-2">
-                  <Users className="w-5 h-5 text-purple-500" />
-                  {t('usersRoles')}
-                </CardTitle>
-                <CardDescription>Manage users in this workspace</CardDescription>
+                <CardTitle className="text-white">Team Members</CardTitle>
+                <CardDescription>Manage users in your organization</CardDescription>
               </CardHeader>
-              <CardContent>
+              <CardContent className="p-0">
                 {loadingUsers ? (
-                  <div className="flex items-center justify-center h-32">
-                    <div className="spinner" />
-                  </div>
+                  <div className="py-8 text-center text-slate-500">Loading...</div>
+                ) : tenantUsers.length === 0 ? (
+                  <div className="py-8 text-center text-slate-500">No users found</div>
                 ) : (
-                  <div className="rounded-sm border border-white/10 overflow-hidden">
-                    <Table>
-                      <TableHeader>
-                        <TableRow className="border-white/10 bg-neutral-800">
-                          <TableHead className="text-neutral-400">Name</TableHead>
-                          <TableHead className="text-neutral-400">Email</TableHead>
-                          <TableHead className="text-neutral-400">Role</TableHead>
-                          <TableHead className="text-neutral-400">Joined</TableHead>
+                  <Table>
+                    <TableHeader>
+                      <TableRow className="border-slate-800">
+                        <TableHead className="text-slate-400">Name</TableHead>
+                        <TableHead className="text-slate-400">Email</TableHead>
+                        <TableHead className="text-slate-400">Role</TableHead>
+                        <TableHead className="text-slate-400">Joined</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {tenantUsers.map((u) => (
+                        <TableRow key={u.id} className="border-slate-800">
+                          <TableCell className="text-white">{u.name}</TableCell>
+                          <TableCell className="text-slate-300">{u.email}</TableCell>
+                          <TableCell className="text-slate-300 capitalize">{u.role}</TableCell>
+                          <TableCell className="text-slate-500">
+                            {u.created_at ? new Date(u.created_at).toLocaleDateString() : 'N/A'}
+                          </TableCell>
                         </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {tenantUsers.length > 0 ? (
-                          tenantUsers.map((u) => (
-                            <TableRow key={u.id} className="border-white/5">
-                              <TableCell className="text-white font-medium">{u.name}</TableCell>
-                              <TableCell className="text-neutral-400">{u.email}</TableCell>
-                              <TableCell>
-                                <Badge className={u.role === 'admin' ? 'bg-orange-500' : 'bg-sky-500'}>
-                                  {u.role}
-                                </Badge>
-                              </TableCell>
-                              <TableCell className="text-neutral-400 text-sm">
-                                {new Date(u.created_at).toLocaleDateString()}
-                              </TableCell>
-                            </TableRow>
-                          ))
-                        ) : (
-                          <TableRow>
-                            <TableCell colSpan={4} className="h-24 text-center text-neutral-400">
-                              No users found
-                            </TableCell>
-                          </TableRow>
-                        )}
-                      </TableBody>
-                    </Table>
-                  </div>
+                      ))}
+                    </TableBody>
+                  </Table>
                 )}
               </CardContent>
             </Card>
