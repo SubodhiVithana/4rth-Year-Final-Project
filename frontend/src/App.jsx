@@ -78,6 +78,7 @@ function AppRoutes() {
         <Route path="overview" element={<Overview />} />
         <Route path="upload" element={<DataUpload />} />
         <Route path="training" element={<Training />} />
+        <Route path="experiments" element={<Experiments />} />
         <Route path="drilldown" element={<Drilldown />} />
         <Route path="combo-engine" element={<ComboEngine />} />
         <Route path="kpi-testing" element={<KPITesting />} />
