@@ -1,198 +1,138 @@
 import { createContext, useContext, useState, useEffect } from 'react';
 
+const I18nContext = createContext();
+
+// Translations
 const translations = {
   en: {
-    // Landing
-    title: "B2B Intellica",
-    subtitle: "Federated BI for Sri Lankan Manufacturers",
-    heroText: "Turn sales data into decisions you can trust — without sharing raw company data.",
-    heroSubtext: "Secure login with Zero-Knowledge Proof. Industry-level insights with a federated global model.",
-    login: "Log In",
-    signup: "Sign Up",
-    watchDemo: "Watch Demo",
-    feature1Title: "Privacy-Preserving",
-    feature1Desc: "No raw data leaves your company",
-    feature2Title: "Multi-Tenant Dashboards",
-    feature2Desc: "Secure isolated workspaces",
-    feature3Title: "Federated Global Model",
-    feature3Desc: "Collaborative forecasting without data sharing",
-    
     // Auth
-    secureLogin: "Secure Login",
-    zkpAuth: "Zero-Knowledge Proof authentication (no passwords)",
-    email: "Email",
-    tenantId: "Company ID / Tenant ID",
-    proveIdentity: "Prove Identity",
-    lostKey: "Lost private key?",
-    createAccount: "Create account",
-    noPasswordNote: "No password is transmitted. Your private key proves your identity.",
+    login: 'Login',
+    signup: 'Sign Up',
+    secureLogin: 'Secure Login',
+    zkpAuth: 'Zero-Knowledge Proof Authentication',
+    email: 'Email',
+    proveIdentity: 'Prove Identity',
+    noPasswordNote: 'No passwords stored. Authenticate with your private key.',
+    createWorkspace: 'Create Workspace',
+    companyName: 'Company Name',
+    industry: 'Industry',
+    region: 'Region',
+    adminName: 'Admin Name',
+    adminEmail: 'Admin Email',
+    createWorkspaceBtn: 'Create Workspace',
+    keyWarning: 'A private key will be generated. Store it securely - we cannot recover it.',
+    recoverAccess: 'Recover Access',
+    recoverSubtitle: 'Lost your private key? Verify your identity to get a new one.',
+    sendOTP: 'Send OTP',
+    verifyOTP: 'Verify OTP',
+    downloadKey: 'Download Private Key',
     
-    // Signup
-    createWorkspace: "Create Your Company Workspace",
-    companyInfo: "Company Information",
-    companyName: "Company Name",
-    registrationNo: "Registration No",
-    industry: "Industry",
-    region: "Region",
-    adminAccount: "Admin Account",
-    adminName: "Admin Name",
-    adminEmail: "Admin Email",
-    keyWarning: "We will generate a private key for ZKP login. You will see it only once. Store it safely.",
-    createWorkspaceBtn: "Create Workspace",
+    // Dashboard
+    overview: 'Overview',
+    totalSales: 'Total Sales',
+    growth: 'Growth',
+    topRegion: 'Top Region',
+    topProduct: 'Top Product',
+    forecastAccuracy: 'Forecast Accuracy',
     
-    // Recovery
-    recoverAccess: "Recover Access",
-    recoverSubtitle: "Re-issue private key after OTP verification",
-    sendOTP: "Send OTP",
-    verifyOTP: "Verify OTP",
-    downloadKey: "Download Key",
-    noEmailKey: "We never store or email private keys.",
-    
-    // Common Dashboard
-    commonDashboard: "Common Dashboard",
-    aggregatedInsights: "Aggregated, anonymized insights across all companies",
-    industrySalesTrend: "Industry Sales Trend",
-    globalDemandForecast: "Global Demand Forecast",
-    topRegions: "Top Regions",
-    topCategories: "Top Categories",
-    platformHealth: "Platform Health",
-    announcements: "Announcements",
-    goToCompanyDashboard: "Go to My Company Dashboard",
-    
-    // Tenant Selector
-    chooseWorkspace: "Choose a Company Workspace",
-    searchCompany: "Search company...",
-    enterDashboard: "Enter Dashboard",
-    
-    // Tenant Dashboard
-    overview: "Overview",
-    drilldown: "Drill-down",
-    upload: "Upload",
-    forecasting: "Forecasting",
-    reports: "Reports",
-    activity: "Activity Log",
-    settings: "Settings",
-    
-    // Overview
-    totalSales: "Total Sales",
-    growth: "Growth",
-    topRegion: "Top Region",
-    topProduct: "Top Product",
-    forecastAccuracy: "Forecast Accuracy",
-    clickToDrilldown: "Click a chart segment to drill down.",
-    
-    // Drilldown
-    drilldownAnalytics: "Drill-down Analytics",
-    drilldownSubtitle: "Click charts to filter detailed sales rows",
-    search: "Search...",
-    exportCSV: "Export CSV",
-    
-    // Upload
-    uploadSalesData: "Upload Sales Data",
-    uploadHelper: "Upload CSV/Excel. We validate before training.",
-    dataQuality: "Data Quality",
-    missingValues: "Missing Values",
-    duplicates: "Duplicates",
-    dateRange: "Date Range",
-    qualityScore: "Quality Score",
-    
-    // Forecasting
-    localForecast: "Local Forecast",
-    globalForecast: "Global Forecast",
-    globalModelStatus: "Global Model Status",
-    runLocalTraining: "Run Local Training",
-    joinFederatedRound: "Join Federated Round",
-    modelVersion: "Model Version",
-    lastRound: "Last Round",
-    participants: "Participants",
-    
-    // Reports
-    generateReport: "Generate Report",
-    downloadPDF: "Download PDF",
-    downloadExcel: "Download Excel",
-    reportPreview: "Report Preview",
-    
-    // Activity
-    activityLog: "Activity Log",
-    
-    // Settings
-    profile: "Profile",
-    language: "Language",
-    security: "Security",
-    usersRoles: "Users & Roles",
-    
-    // General
-    loading: "Loading...",
-    error: "Error",
-    success: "Success",
-    save: "Save",
-    cancel: "Cancel",
-    confirm: "Confirm",
-    delete: "Delete",
-    edit: "Edit",
-    view: "View",
-    back: "Back",
-    next: "Next",
-    previous: "Previous",
+    // Common
+    loading: 'Loading...',
+    save: 'Save',
+    cancel: 'Cancel',
+    delete: 'Delete',
+    download: 'Download',
+    upload: 'Upload'
   },
   si: {
-    // Landing
-    title: "B2B ඉන්ටෙලිකා",
-    subtitle: "ශ්‍රී ලාංකික නිෂ්පාදකයින් සඳහා ෆෙඩරේටඩ් BI",
-    heroText: "අමු සමාගම් දත්ත බෙදා නොගෙන විශ්වාස කළ හැකි තීරණ බවට විකුණුම් දත්ත පරිවර්තනය කරන්න.",
-    heroSubtext: "Zero-Knowledge Proof සමඟ ආරක්ෂිත පිවිසුම. ෆෙඩරේටඩ් ගෝලීය ආකෘතිය සමඟ කර්මාන්ත මට්ටමේ තීක්ෂ්ණ බුද්ධිය.",
-    login: "පිවිසෙන්න",
-    signup: "ලියාපදිංචි වන්න",
-    watchDemo: "Demo බලන්න",
-    
     // Auth
-    secureLogin: "ආරක්ෂිත පිවිසුම",
-    zkpAuth: "Zero-Knowledge Proof සත්‍යාපනය (මුරපද නැත)",
-    email: "ඊමේල්",
-    tenantId: "සමාගම් ID",
-    proveIdentity: "අනන්‍යතාවය සනාථ කරන්න",
+    login: 'පිවිසුම',
+    signup: 'ලියාපදිංචිය',
+    secureLogin: 'ආරක්ෂිත පිවිසුම',
+    zkpAuth: 'ශුන්‍ය දැනුම සාක්ෂි සත්‍යාපනය',
+    email: 'ඊමේල්',
+    proveIdentity: 'අනන්‍යතාවය ඔප්පු කරන්න',
+    noPasswordNote: 'මුරපද ගබඩා නොවේ. ඔබේ පුද්ගලික යතුර සමඟ සත්‍යාපනය කරන්න.',
+    createWorkspace: 'වැඩපොළ සාදන්න',
+    companyName: 'සමාගම් නම',
+    industry: 'කර්මාන්තය',
+    region: 'කලාපය',
+    adminName: 'පරිපාලක නම',
+    adminEmail: 'පරිපාලක ඊමේල්',
+    createWorkspaceBtn: 'වැඩපොළ සාදන්න',
+    keyWarning: 'පුද්ගලික යතුරක් ජනනය වේ. එය ආරක්ෂිතව ගබඩා කරන්න.',
+    recoverAccess: 'ප්‍රවේශය නැවත ලබාගන්න',
+    recoverSubtitle: 'පුද්ගලික යතුර නැතිවුණාද? නව එකක් ලබා ගැනීමට අනන්‍යතාවය තහවුරු කරන්න.',
+    sendOTP: 'OTP යවන්න',
+    verifyOTP: 'OTP තහවුරු කරන්න',
+    downloadKey: 'පුද්ගලික යතුර බාගන්න',
+    
+    // Dashboard
+    overview: 'දළ විසඳුම',
+    totalSales: 'මුළු විකුණුම්',
+    growth: 'වර්ධනය',
+    topRegion: 'ප්‍රමුඛ කලාපය',
+    topProduct: 'ප්‍රමුඛ නිෂ්පාදනය',
+    forecastAccuracy: 'පුරෝකථන නිරවද්‍යතාව',
     
     // Common
-    commonDashboard: "පොදු උපකරණ පුවරුව",
-    overview: "දළ විශ්ලේෂණය",
-    forecasting: "පුරෝකථනය",
-    reports: "වාර්තා",
-    settings: "සැකසුම්",
-    loading: "පූරණය වෙමින්...",
+    loading: 'පූරණය වෙමින්...',
+    save: 'සුරකින්න',
+    cancel: 'අවලංගු කරන්න',
+    delete: 'මකන්න',
+    download: 'බාගන්න',
+    upload: 'උඩුගත කරන්න'
   },
   ta: {
-    // Landing
-    title: "B2B இன்டெலிகா",
-    subtitle: "இலங்கை உற்பத்தியாளர்களுக்கான ஃபெடரேட்டட் BI",
-    heroText: "மூல நிறுவனத் தரவைப் பகிராமல் விற்பனைத் தரவை நம்பகமான முடிவுகளாக மாற்றுங்கள்.",
-    heroSubtext: "Zero-Knowledge Proof உடன் பாதுகாப்பான உள்நுழைவு. ஃபெடரேட்டட் உலகளாவிய மாதிரியுடன் தொழில்துறை நிலை நுண்ணறிவுகள்.",
-    login: "உள்நுழைக",
-    signup: "பதிவு செய்க",
-    watchDemo: "Demo பார்க்க",
-    
     // Auth
-    secureLogin: "பாதுகாப்பான உள்நுழைவு",
-    zkpAuth: "Zero-Knowledge Proof அங்கீகாரம் (கடவுச்சொற்கள் இல்லை)",
-    email: "மின்னஞ்சல்",
-    tenantId: "நிறுவன ID",
-    proveIdentity: "அடையாளத்தை நிரூபி",
+    login: 'உள்நுழைவு',
+    signup: 'பதிவு செய்க',
+    secureLogin: 'பாதுகாப்பான உள்நுழைவு',
+    zkpAuth: 'பூஜ்ஜிய அறிவு ஆதார அங்கீகாரம்',
+    email: 'மின்னஞ்சல்',
+    proveIdentity: 'அடையாளத்தை நிரூபிக்கவும்',
+    noPasswordNote: 'கடவுச்சொற்கள் சேமிக்கப்படவில்லை. உங்கள் தனிப்பட்ட விசையுடன் அங்கீகரிக்கவும்.',
+    createWorkspace: 'பணியிடத்தை உருவாக்கு',
+    companyName: 'நிறுவன பெயர்',
+    industry: 'தொழில்',
+    region: 'பிராந்தியம்',
+    adminName: 'நிர்வாகி பெயர்',
+    adminEmail: 'நிர்வாகி மின்னஞ்சல்',
+    createWorkspaceBtn: 'பணியிடத்தை உருவாக்கு',
+    keyWarning: 'தனிப்பட்ட விசை உருவாக்கப்படும். பாதுகாப்பாக சேமிக்கவும்.',
+    recoverAccess: 'அணுகலை மீட்டெடுக்கவும்',
+    recoverSubtitle: 'தனிப்பட்ட விசையை இழந்தீர்களா? புதிய ஒன்றைப் பெற உங்கள் அடையாளத்தை சரிபார்க்கவும்.',
+    sendOTP: 'OTP அனுப்பு',
+    verifyOTP: 'OTP சரிபார்க்கவும்',
+    downloadKey: 'தனிப்பட்ட விசையை பதிவிறக்கவும்',
+    
+    // Dashboard
+    overview: 'கண்ணோட்டம்',
+    totalSales: 'மொத்த விற்பனை',
+    growth: 'வளர்ச்சி',
+    topRegion: 'சிறந்த பிராந்தியம்',
+    topProduct: 'சிறந்த தயாரிப்பு',
+    forecastAccuracy: 'முன்கணிப்பு துல்லியம்',
     
     // Common
-    commonDashboard: "பொது டாஷ்போர்ட்",
-    overview: "மேலோட்டம்",
-    forecasting: "முன்னறிவிப்பு",
-    reports: "அறிக்கைகள்",
-    settings: "அமைப்புகள்",
-    loading: "ஏற்றுகிறது...",
+    loading: 'ஏற்றுகிறது...',
+    save: 'சேமி',
+    cancel: 'ரத்து செய்',
+    delete: 'நீக்கு',
+    download: 'பதிவிறக்கு',
+    upload: 'பதிவேற்று'
   }
 };
 
-const I18nContext = createContext();
+export const languages = ['en', 'si', 'ta'];
+export const languageNames = {
+  en: 'English',
+  si: 'සිංහල',
+  ta: 'தமிழ்'
+};
 
 export function I18nProvider({ children }) {
   const [language, setLanguage] = useState(() => {
-    const saved = localStorage.getItem('b2b-intellica-lang');
-    return saved || 'en';
+    return localStorage.getItem('b2b-intellica-lang') || 'en';
   });
 
   useEffect(() => {
@@ -204,7 +144,7 @@ export function I18nProvider({ children }) {
   };
 
   return (
-    <I18nContext.Provider value={{ language, setLanguage, t, languages: ['en', 'si', 'ta'] }}>
+    <I18nContext.Provider value={{ language, setLanguage, t, languages }}>
       {children}
     </I18nContext.Provider>
   );
@@ -217,9 +157,3 @@ export function useI18n() {
   }
   return context;
 }
-
-export const languageNames = {
-  en: 'English',
-  si: 'සිංහල',
-  ta: 'தமிழ்'
-};
