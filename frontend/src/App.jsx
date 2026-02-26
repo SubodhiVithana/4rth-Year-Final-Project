@@ -1,7 +1,7 @@
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { Toaster } from "./components/ui/sonner";
-import { AuthProvider, useAuth } from "./lib/auth";
-import { I18nProvider } from "./lib/i18n";
+import { AuthProvider, useAuth } from "./lib/auth.jsx";
+import { I18nProvider } from "./lib/i18n.jsx";
 
 // Pages
 import LandingPage from "./pages/LandingPage";
