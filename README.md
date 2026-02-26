@@ -25,11 +25,9 @@ A privacy-preserving BI platform with ML-powered forecasting, association rule m
 
 ## Prerequisites
 
-- **Node.js 18 or 20 LTS** (recommended) - [Download](https://nodejs.org/)
+- **Node.js 18, 20, or 24** - [Download](https://nodejs.org/)
 - **Python 3.10+** - [Download](https://python.org/)
 - **MongoDB Atlas** (free tier) - [Sign up](https://mongodb.com/atlas)
-
-> ⚠️ **Note:** Node.js v24+ may have compatibility issues. Use Node.js 18 or 20 LTS for best results.
 
 ## Quick Start
 
@@ -71,9 +69,6 @@ pip install -r requirements.txt
 **Edit `backend/.env` file** (already included - just paste your MongoDB URL):
 ```env
 MONGO_URL=mongodb+srv://YOUR_USER:YOUR_PASSWORD@cluster0.xxxxx.mongodb.net/?retryWrites=true&w=majority
-DB_NAME=b2b_intellica
-CORS_ORIGINS=http://localhost:3000
-JWT_SECRET=your-secret-key-change-in-production
 ```
 
 **Start backend:**
@@ -87,6 +82,14 @@ Open a **new terminal** window:
 
 ```bash
 cd frontend
+
+# IMPORTANT: Delete any existing node_modules first
+# On Windows PowerShell:
+Remove-Item -Recurse -Force node_modules -ErrorAction SilentlyContinue
+Remove-Item package-lock.json -ErrorAction SilentlyContinue
+
+# On Mac/Linux:
+rm -rf node_modules package-lock.json
 
 # Install dependencies
 npm install --legacy-peer-deps
@@ -128,10 +131,11 @@ REACT_APP_BACKEND_URL=http://localhost:8001
 npm install --legacy-peer-deps
 ```
 
-### Module not found errors after npm install
+### Module not found errors / ajv-keywords errors
+
+This happens when node_modules is corrupted. Fix:
 
 ```bash
-# Delete node_modules and reinstall
 # On Windows PowerShell:
 Remove-Item -Recurse -Force node_modules
 Remove-Item package-lock.json
@@ -175,6 +179,7 @@ Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser
 │   ├── public/
 │   │   └── sri-lanka-provinces.geojson
 │   ├── package.json
+│   ├── config-overrides.js # Webpack config for @ alias
 │   ├── .env.local         # ← Already configured!
 │   └── .env.example       # Environment template
 └── README.md
