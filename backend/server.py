@@ -1297,6 +1297,69 @@ async def download_report(tenant_id: str, format: str, user: dict = Depends(get_
     
     raise HTTPException(status_code=400, detail="Invalid format. Use pdf, csv, or excel.")
 
+@api_router.get("/tenant/{tenant_id}/reports/scheduled")
+async def get_scheduled_reports(
+    tenant_id: str,
+    user: dict = Depends(get_current_user)
+):
+    """Get scheduled reports for tenant"""
+    await verify_tenant_access(user, tenant_id)
+    
+    schedules = await db.scheduled_reports.find(
+        {"tenant_id": tenant_id},
+        {"_id": 0}
+    ).to_list(100)
+    
+    return {"schedules": schedules}
+
+@api_router.post("/tenant/{tenant_id}/reports/schedule")
+async def create_scheduled_report(
+    tenant_id: str,
+    report_type: str = Query("summary"),
+    format_type: str = Query("pdf"),
+    frequency: str = Query("weekly"),  # daily, weekly, monthly
+    user: dict = Depends(get_current_user)
+):
+    """Create a scheduled report"""
+    await verify_tenant_access(user, tenant_id)
+    
+    import uuid
+    schedule_id = str(uuid.uuid4())
+    
+    schedule = {
+        "id": schedule_id,
+        "tenant_id": tenant_id,
+        "report_type": report_type,
+        "format": format_type,
+        "frequency": frequency,
+        "enabled": True,
+        "created_by": user['id'],
+        "created_at": datetime.now(timezone.utc).isoformat()
+    }
+    
+    await db.scheduled_reports.insert_one(schedule.copy())
+    
+    return {"message": "Scheduled report created", "schedule": schedule}
+
+@api_router.delete("/tenant/{tenant_id}/reports/schedule/{schedule_id}")
+async def delete_scheduled_report(
+    tenant_id: str,
+    schedule_id: str,
+    user: dict = Depends(get_current_user)
+):
+    """Delete a scheduled report"""
+    await verify_tenant_access(user, tenant_id)
+    
+    result = await db.scheduled_reports.delete_one({
+        "id": schedule_id,
+        "tenant_id": tenant_id
+    })
+    
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Schedule not found")
+    
+    return {"message": "Scheduled report deleted"}
+
 # ============== ACTIVITY LOG ==============
 
 @api_router.get("/tenant/{tenant_id}/activity")
