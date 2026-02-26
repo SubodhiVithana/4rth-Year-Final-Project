@@ -9,7 +9,7 @@ import { Alert, AlertDescription } from '../components/ui/alert';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/tabs';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '../components/ui/dialog';
-import { Shield, Key, Loader2, Building2, User, Mail, ArrowLeft, Download, AlertCircle, CheckCircle, Lock, Globe } from 'lucide-react';
+import { Shield, Key, Loader2, Building2, User, Mail, ArrowLeft, Download, AlertCircle, CheckCircle, Lock, Globe, Search } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '../lib/auth';
 import { useI18n, languageNames } from '../lib/i18n';
@@ -24,6 +24,8 @@ export default function AuthPortal() {
   // Login state
   const [loginEmail, setLoginEmail] = useState('');
   const [loginRegNo, setLoginRegNo] = useState('');
+  const [loginRegNoLoading, setLoginRegNoLoading] = useState(false);
+  const [loginRegNoFound, setLoginRegNoFound] = useState(false);
   const [privateKey, setPrivateKey] = useState('');
   const [challenge, setChallenge] = useState('');
   const [showKeyDialog, setShowKeyDialog] = useState(false);
@@ -55,10 +57,35 @@ export default function AuthPortal() {
   const regions = ['Western', 'Central', 'Southern', 'Northern', 'Eastern', 'North Western', 'North Central', 'Uva', 'Sabaragamuwa'];
 
   // ============ LOGIN HANDLERS ============
+  
+  // Look up registration number by email
+  const handleLookupRegNo = async () => {
+    if (!loginEmail) {
+      toast.error('Please enter your email first');
+      return;
+    }
+
+    setLoginRegNoLoading(true);
+    setLoginRegNo('');
+    setLoginRegNoFound(false);
+
+    try {
+      const response = await axios.post(`${API}/auth/lookup-regno`, { email: loginEmail });
+      setLoginRegNo(response.data.registration_no);
+      setLoginRegNoFound(true);
+      toast.success('Registration number found!');
+    } catch (error) {
+      toast.error(error.response?.data?.detail || 'Email not found in our records');
+      setLoginRegNoFound(false);
+    } finally {
+      setLoginRegNoLoading(false);
+    }
+  };
+
   const handleGetChallenge = async (e) => {
     e.preventDefault();
     if (!loginEmail || !loginRegNo) {
-      toast.error('Please enter email and registration number');
+      toast.error('Please enter email and look up your registration number');
       return;
     }
 
@@ -179,7 +206,7 @@ B2B Intellica - Privacy-Preserving BI Platform`;
       });
       setRecoveryRegNo(response.data.registration_no);
       setRecoveryStep('otp');
-      toast.success(`OTP sent! For demo: ${response.data.otp_for_demo}`);
+      toast.success(`OTP sent to your email! For demo: ${response.data.otp_for_demo}`);
     } catch (error) {
       toast.error(error.response?.data?.detail || 'Failed to send OTP');
     } finally {
@@ -266,16 +293,35 @@ B2B Intellica - Privacy-Preserving BI Platform`;
                   <form onSubmit={handleGetChallenge} className="space-y-4">
                     <div className="space-y-2">
                       <Label htmlFor="email" className="text-slate-300">{t('email')}</Label>
-                      <Input
-                        id="email"
-                        type="email"
-                        value={loginEmail}
-                        onChange={(e) => setLoginEmail(e.target.value)}
-                        placeholder="admin@company.com"
-                        className="bg-slate-800 border-slate-700 text-white placeholder:text-slate-500"
-                        required
-                        data-testid="login-email"
-                      />
+                      <div className="flex gap-2">
+                        <Input
+                          id="email"
+                          type="email"
+                          value={loginEmail}
+                          onChange={(e) => {
+                            setLoginEmail(e.target.value);
+                            setLoginRegNo('');
+                            setLoginRegNoFound(false);
+                          }}
+                          placeholder="admin@company.com"
+                          className="bg-slate-800 border-slate-700 text-white placeholder:text-slate-500 flex-1"
+                          required
+                          data-testid="login-email"
+                        />
+                        <Button 
+                          type="button"
+                          onClick={handleLookupRegNo}
+                          disabled={loginRegNoLoading || !loginEmail}
+                          className="bg-slate-700 hover:bg-slate-600 px-3"
+                        >
+                          {loginRegNoLoading ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : (
+                            <Search className="h-4 w-4" />
+                          )}
+                        </Button>
+                      </div>
+                      <p className="text-slate-500 text-xs">Enter email and click search to find your registration number</p>
                     </div>
 
                     <div className="space-y-2">
@@ -284,12 +330,17 @@ B2B Intellica - Privacy-Preserving BI Platform`;
                         id="regNo"
                         type="text"
                         value={loginRegNo}
-                        onChange={(e) => setLoginRegNo(e.target.value)}
-                        placeholder="REG2024XXXXXX"
-                        className="bg-slate-800 border-slate-700 text-white placeholder:text-slate-500"
-                        required
+                        readOnly
+                        disabled
+                        placeholder="Auto-filled after email lookup"
+                        className="bg-slate-800 border-slate-700 text-cyan-400 placeholder:text-slate-500 font-mono cursor-not-allowed"
                         data-testid="login-regno"
                       />
+                      {loginRegNoFound && (
+                        <p className="text-emerald-400 text-xs flex items-center gap-1">
+                          <CheckCircle className="w-3 h-3" /> Registration number found
+                        </p>
+                      )}
                     </div>
 
                     <Alert className="bg-cyan-950/30 border-cyan-500/30">
@@ -302,7 +353,7 @@ B2B Intellica - Privacy-Preserving BI Platform`;
                     <Button 
                       type="submit"
                       className="w-full bg-cyan-600 hover:bg-cyan-500 text-white font-semibold py-5"
-                      disabled={loginLoading}
+                      disabled={loginLoading || !loginRegNoFound}
                       data-testid="login-btn"
                     >
                       {loginLoading ? (
@@ -325,7 +376,7 @@ B2B Intellica - Privacy-Preserving BI Platform`;
                     {t('createWorkspace')}
                   </CardTitle>
                   <CardDescription className="text-slate-400">
-                    Create your company workspace
+                    Registration number will be auto-generated
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
@@ -475,7 +526,8 @@ B2B Intellica - Privacy-Preserving BI Platform`;
                     <form onSubmit={handleVerifyOTP} className="space-y-4">
                       <div className="p-4 bg-slate-800 rounded-lg border border-slate-700">
                         <p className="text-slate-400 text-xs uppercase mb-1">Your Registration Number</p>
-                        <p className="text-white font-mono text-lg">{recoveryRegNo}</p>
+                        <p className="text-cyan-400 font-mono text-lg">{recoveryRegNo}</p>
+                        <p className="text-slate-500 text-xs mt-1">This is auto-generated and cannot be changed</p>
                       </div>
 
                       <div className="space-y-2">
@@ -518,7 +570,8 @@ B2B Intellica - Privacy-Preserving BI Platform`;
 
                       <div className="p-4 bg-slate-800 rounded-lg border border-slate-700">
                         <p className="text-slate-400 text-xs uppercase mb-1">Registration Number</p>
-                        <p className="text-white font-mono">{recoveryResult.registration_no}</p>
+                        <p className="text-cyan-400 font-mono">{recoveryResult.registration_no}</p>
+                        <p className="text-slate-500 text-xs mt-1">Permanent - cannot be changed</p>
                       </div>
 
                       <Button 
@@ -617,6 +670,11 @@ B2B Intellica - Privacy-Preserving BI Platform`;
           </DialogHeader>
           
           <div className="space-y-4">
+            <div className="p-3 bg-slate-800 rounded-lg">
+              <p className="text-slate-500 text-xs uppercase mb-1">Registration Number</p>
+              <p className="text-cyan-400 font-mono">{loginRegNo}</p>
+            </div>
+
             <div className="p-3 bg-slate-800 rounded-lg font-mono text-xs text-slate-400 break-all">
               <span className="text-slate-500">Challenge: </span>
               {challenge}
@@ -694,8 +752,9 @@ B2B Intellica - Privacy-Preserving BI Platform`;
 
               <div className="p-4 bg-slate-800 rounded-lg space-y-3">
                 <div>
-                  <p className="text-slate-400 text-xs uppercase">Registration Number</p>
-                  <p className="text-white font-mono text-lg">{signupResult.tenant.registration_no}</p>
+                  <p className="text-slate-400 text-xs uppercase">Registration Number (Auto-Generated)</p>
+                  <p className="text-cyan-400 font-mono text-lg">{signupResult.tenant.registration_no}</p>
+                  <p className="text-slate-500 text-xs">This is permanent and cannot be changed</p>
                 </div>
                 <div>
                   <p className="text-slate-400 text-xs uppercase">Company</p>
