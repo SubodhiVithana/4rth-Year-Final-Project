@@ -66,15 +66,9 @@ source venv/bin/activate
 
 # Install dependencies
 pip install -r requirements.txt
-
-# Create .env file
-# On Windows PowerShell:
-Copy-Item .env.example .env
-# On Mac/Linux:
-cp .env.example .env
 ```
 
-**Edit backend/.env file:**
+**Edit `backend/.env` file** (already included - just paste your MongoDB URL):
 ```env
 MONGO_URL=mongodb+srv://YOUR_USER:YOUR_PASSWORD@cluster0.xxxxx.mongodb.net/?retryWrites=true&w=majority
 DB_NAME=b2b_intellica
@@ -94,25 +88,14 @@ Open a **new terminal** window:
 ```bash
 cd frontend
 
-# Install dependencies (use --legacy-peer-deps if you get dependency errors)
+# Install dependencies
 npm install --legacy-peer-deps
 
-# Create .env file
-# On Windows PowerShell:
-Copy-Item .env.example .env
-# On Mac/Linux:
-cp .env.example .env
-```
-
-**Edit frontend/.env file:**
-```env
-REACT_APP_BACKEND_URL=http://localhost:8001
-```
-
-**Start frontend:**
-```bash
+# Start frontend
 npm start
 ```
+
+> 📝 **Note:** `.env.local` file is already included with the correct backend URL.
 
 ### 5. Access Application
 
@@ -120,42 +103,22 @@ npm start
 - **Backend API**: http://localhost:8001/api
 - **API Docs**: http://localhost:8001/docs
 
-## Environment Variables
+## Environment Files (Already Included)
 
-### Backend (.env)
-
+### Backend - `backend/.env`
 ```env
 MONGO_URL=mongodb+srv://USER:PASSWORD@cluster.mongodb.net/?retryWrites=true&w=majority
 DB_NAME=b2b_intellica
 CORS_ORIGINS=http://localhost:3000
 JWT_SECRET=your-secret-key-change-in-production
 ```
+👆 **Just paste your MongoDB Atlas URL here!**
 
-### Frontend (.env)
-
+### Frontend - `frontend/.env.local`
 ```env
 REACT_APP_BACKEND_URL=http://localhost:8001
 ```
-
-## Project Structure
-
-```
-├── backend/
-│   ├── server.py          # FastAPI application
-│   ├── requirements.txt   # Python dependencies
-│   ├── .env.example       # Environment template
-│   └── tests/             # Backend tests
-├── frontend/
-│   ├── src/
-│   │   ├── pages/         # React pages
-│   │   ├── components/    # UI components
-│   │   └── lib/           # Auth & utilities
-│   ├── public/
-│   │   └── sri-lanka-provinces.geojson
-│   ├── package.json
-│   └── .env.example       # Environment template
-└── README.md
-```
+👆 **Already configured - no changes needed!**
 
 ## Troubleshooting
 
@@ -181,12 +144,6 @@ npm cache clean --force
 npm install --legacy-peer-deps
 ```
 
-### Backend connection errors
-
-1. Check MongoDB Atlas connection string in `.env`
-2. Ensure your IP is whitelisted in Atlas Network Access
-3. Verify username/password are correct
-
 ### Python virtual environment not activating (Windows)
 
 ```powershell
@@ -194,6 +151,33 @@ npm install --legacy-peer-deps
 Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser
 # Then try activating again:
 .\venv\Scripts\Activate.ps1
+```
+
+### Backend connection errors
+
+1. Check MongoDB Atlas connection string in `backend/.env`
+2. Ensure your IP is whitelisted in Atlas Network Access
+3. Verify username/password are correct
+
+## Project Structure
+
+```
+├── backend/
+│   ├── server.py          # FastAPI application
+│   ├── requirements.txt   # Python dependencies
+│   ├── .env               # ← Edit this with your MongoDB URL
+│   └── .env.example       # Environment template
+├── frontend/
+│   ├── src/
+│   │   ├── pages/         # React pages
+│   │   ├── components/    # UI components
+│   │   └── lib/           # Auth & utilities
+│   ├── public/
+│   │   └── sri-lanka-provinces.geojson
+│   ├── package.json
+│   ├── .env.local         # ← Already configured!
+│   └── .env.example       # Environment template
+└── README.md
 ```
 
 ## API Endpoints
