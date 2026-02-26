@@ -1,403 +1,289 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import axios from 'axios';
-import ReactECharts from 'echarts-for-react';
-import {
-  useReactTable,
-  getCoreRowModel,
-  getPaginationRowModel,
-  getSortedRowModel,
-  getFilteredRowModel,
-  flexRender,
-} from '@tanstack/react-table';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../components/ui/table';
-import { Badge } from '../../components/ui/badge';
-import { 
-  Search, Download, ChevronLeft, ChevronRight, ArrowUpDown, Filter, X, MousePointerClick
-} from 'lucide-react';
+import { Search, Download, Filter, X, ChevronLeft, ChevronRight } from 'lucide-react';
 import { toast } from 'sonner';
-import { useI18n } from '../../lib/i18n';
 
 const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
-
-const regions = ['All', 'Western', 'Central', 'Southern', 'Northern', 'Eastern'];
-const categories = ['All', 'Electronics', 'Machinery', 'Textiles', 'Chemicals'];
 
 export default function Drilldown() {
   const { tenantId } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { t } = useI18n();
   
-  const [loading, setLoading] = useState(true);
   const [data, setData] = useState([]);
-  const [pagination, setPagination] = useState({ page: 1, pageSize: 20, total: 0, totalPages: 0 });
-  const [filters, setFilters] = useState({
-    region: searchParams.get('region') || 'All',
-    category: searchParams.get('category') || 'All',
-    search: ''
-  });
-  const [sorting, setSorting] = useState([]);
+  const [filters, setFilters] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [pagination, setPagination] = useState({ page: 1, total: 0, total_pages: 0 });
+  
+  const [region, setRegion] = useState(searchParams.get('region') || '');
+  const [brand, setBrand] = useState(searchParams.get('brand') || '');
+  const [zone, setZone] = useState('');
+  const [year, setYear] = useState('');
+  const [search, setSearch] = useState('');
+
+  useEffect(() => {
+    fetchFilters();
+  }, [tenantId]);
 
   useEffect(() => {
     fetchData();
-  }, [tenantId, pagination.page, filters.region, filters.category]);
+  }, [tenantId, region, brand, zone, year, search, pagination.page]);
+
+  const fetchFilters = async () => {
+    try {
+      const response = await axios.get(`${API}/tenant/${tenantId}/filters`);
+      setFilters(response.data);
+    } catch (error) {
+      console.error('Failed to fetch filters');
+    }
+  };
 
   const fetchData = async () => {
     setLoading(true);
     try {
-      const params = new URLSearchParams({
-        page: pagination.page,
-        page_size: pagination.pageSize
-      });
-      
-      if (filters.region && filters.region !== 'All') params.append('region', filters.region);
-      if (filters.category && filters.category !== 'All') params.append('category', filters.category);
-      if (filters.search) params.append('search', filters.search);
+      const params = new URLSearchParams();
+      params.append('page', pagination.page);
+      params.append('page_size', 20);
+      if (region) params.append('region', region);
+      if (brand) params.append('brand', brand);
+      if (zone) params.append('zone', zone);
+      if (year) params.append('year', year);
+      if (search) params.append('search', search);
 
       const response = await axios.get(`${API}/tenant/${tenantId}/sales/details?${params}`);
-      setData(response.data.data || []);
+      setData(response.data.data);
       setPagination(prev => ({
         ...prev,
         total: response.data.pagination.total,
-        totalPages: response.data.pagination.total_pages
+        total_pages: response.data.pagination.total_pages
       }));
     } catch (error) {
-      toast.error('Failed to load sales data');
+      toast.error('Failed to fetch data');
     } finally {
       setLoading(false);
     }
   };
 
-  const handleSearch = () => {
-    setPagination(prev => ({ ...prev, page: 1 }));
-    fetchData();
-  };
-
-  const handleFilterChange = (key, value) => {
-    setFilters(prev => ({ ...prev, [key]: value }));
-    setPagination(prev => ({ ...prev, page: 1 }));
-    
-    // Update URL params
-    const newParams = new URLSearchParams(searchParams);
-    if (value && value !== 'All') {
-      newParams.set(key, value);
-    } else {
-      newParams.delete(key);
-    }
-    setSearchParams(newParams);
-  };
-
   const clearFilters = () => {
-    setFilters({ region: 'All', category: 'All', search: '' });
+    setRegion('');
+    setBrand('');
+    setZone('');
+    setYear('');
+    setSearch('');
     setSearchParams({});
     setPagination(prev => ({ ...prev, page: 1 }));
   };
 
-  const exportCSV = () => {
-    const headers = ['Date', 'Region', 'Category', 'Product', 'Customer', 'Quantity', 'Unit Price', 'Total'];
-    const csvContent = [
-      headers.join(','),
-      ...data.map(row => [
-        row.date,
-        row.region,
-        row.category,
-        row.product_name,
-        row.customer_name,
-        row.quantity,
-        row.unit_price,
-        row.total_amount
-      ].join(','))
-    ].join('\n');
-
-    const blob = new Blob([csvContent], { type: 'text/csv' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `sales-drilldown-${tenantId}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-    toast.success('CSV exported successfully');
+  const downloadCSV = async () => {
+    try {
+      const response = await axios.get(`${API}/tenant/${tenantId}/reports/download/csv`, {
+        responseType: 'blob'
+      });
+      const url = window.URL.createObjectURL(new Blob([response.data]));
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', 'sales_data.csv');
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      toast.success('Downloaded CSV');
+    } catch (error) {
+      toast.error('Download failed');
+    }
   };
 
-  // Table columns
-  const columns = useMemo(() => [
-    {
-      accessorKey: 'date',
-      header: ({ column }) => (
-        <Button variant="ghost" onClick={() => column.toggleSorting(column.getIsSorted() === 'asc')} className="text-neutral-400 hover:text-white p-0">
-          Date <ArrowUpDown className="ml-2 h-4 w-4" />
-        </Button>
-      ),
-      cell: ({ row }) => <span className="text-neutral-300">{row.getValue('date')}</span>
-    },
-    {
-      accessorKey: 'region',
-      header: 'Region',
-      cell: ({ row }) => <Badge variant="outline" className="border-sky-500/50 text-sky-400">{row.getValue('region')}</Badge>
-    },
-    {
-      accessorKey: 'category',
-      header: 'Category',
-      cell: ({ row }) => <Badge variant="outline" className="border-orange-500/50 text-orange-400">{row.getValue('category')}</Badge>
-    },
-    {
-      accessorKey: 'product_name',
-      header: 'Product',
-      cell: ({ row }) => <span className="text-white font-medium">{row.getValue('product_name')}</span>
-    },
-    {
-      accessorKey: 'customer_name',
-      header: 'Customer',
-      cell: ({ row }) => <span className="text-neutral-300">{row.getValue('customer_name')}</span>
-    },
-    {
-      accessorKey: 'quantity',
-      header: ({ column }) => (
-        <Button variant="ghost" onClick={() => column.toggleSorting(column.getIsSorted() === 'asc')} className="text-neutral-400 hover:text-white p-0">
-          Qty <ArrowUpDown className="ml-2 h-4 w-4" />
-        </Button>
-      ),
-      cell: ({ row }) => <span className="text-neutral-300">{row.getValue('quantity')?.toLocaleString()}</span>
-    },
-    {
-      accessorKey: 'unit_price',
-      header: 'Unit Price',
-      cell: ({ row }) => <span className="text-neutral-300">LKR {row.getValue('unit_price')?.toLocaleString()}</span>
-    },
-    {
-      accessorKey: 'total_amount',
-      header: ({ column }) => (
-        <Button variant="ghost" onClick={() => column.toggleSorting(column.getIsSorted() === 'asc')} className="text-neutral-400 hover:text-white p-0">
-          Total <ArrowUpDown className="ml-2 h-4 w-4" />
-        </Button>
-      ),
-      cell: ({ row }) => <span className="text-emerald-400 font-medium">LKR {row.getValue('total_amount')?.toLocaleString()}</span>
-    },
-  ], []);
-
-  const table = useReactTable({
-    data,
-    columns,
-    getCoreRowModel: getCoreRowModel(),
-    getSortedRowModel: getSortedRowModel(),
-    state: { sorting },
-    onSortingChange: setSorting,
-  });
-
-  // Mini chart for filtered data
-  const chartOption = {
-    backgroundColor: 'transparent',
-    tooltip: { trigger: 'axis', backgroundColor: 'rgba(23, 23, 23, 0.95)', borderColor: 'rgba(255, 255, 255, 0.1)', textStyle: { color: '#fff' } },
-    grid: { top: 10, right: 10, bottom: 20, left: 40 },
-    xAxis: {
-      type: 'category',
-      data: data.slice(0, 10).map((_, i) => `#${i + 1}`),
-      axisLine: { lineStyle: { color: '#404040' } },
-      axisLabel: { color: '#a1a1aa', fontSize: 10 }
-    },
-    yAxis: {
-      type: 'value',
-      axisLine: { lineStyle: { color: '#404040' } },
-      axisLabel: { color: '#a1a1aa', fontSize: 10 },
-      splitLine: { lineStyle: { color: '#262626' } }
-    },
-    series: [{
-      data: data.slice(0, 10).map(d => d.total_amount),
-      type: 'bar',
-      itemStyle: { color: '#0ea5e9', borderRadius: [2, 2, 0, 0] }
-    }]
+  const downloadPDF = async () => {
+    try {
+      const response = await axios.get(`${API}/tenant/${tenantId}/reports/download/pdf`, {
+        responseType: 'blob'
+      });
+      const url = window.URL.createObjectURL(new Blob([response.data]));
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', 'sales_report.pdf');
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      toast.success('Downloaded PDF');
+    } catch (error) {
+      toast.error('Download failed');
+    }
   };
 
   return (
     <div className="space-y-6" data-testid="drilldown-page">
-      {/* Header */}
-      <div>
-        <h1 className="font-heading text-3xl font-bold tracking-tight text-white uppercase">
-          {t('drilldownAnalytics')}
-        </h1>
-        <p className="text-neutral-400 mt-1">{t('drilldownSubtitle')}</p>
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-3xl font-bold text-white">Drill-down Analytics</h1>
+          <p className="text-slate-400 mt-1">Filter and explore your sales data</p>
+        </div>
+        <div className="flex gap-2">
+          <Button variant="outline" className="border-slate-700 text-white" onClick={downloadCSV}>
+            <Download className="w-4 h-4 mr-2" />CSV
+          </Button>
+          <Button variant="outline" className="border-slate-700 text-white" onClick={downloadPDF}>
+            <Download className="w-4 h-4 mr-2" />PDF
+          </Button>
+        </div>
       </div>
 
-      {/* Filters & Mini Chart */}
-      <div className="grid lg:grid-cols-3 gap-6">
-        {/* Filters */}
-        <Card className="bg-neutral-900/80 border-white/5 lg:col-span-2">
-          <CardHeader className="pb-4">
-            <CardTitle className="font-heading text-lg flex items-center gap-2">
-              <Filter className="w-5 h-5 text-sky-500" />
-              Filters
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="flex flex-wrap gap-4">
-              {/* Search */}
-              <div className="flex-1 min-w-[200px]">
-                <div className="relative">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-neutral-500" />
-                  <Input
-                    placeholder={t('search')}
-                    value={filters.search}
-                    onChange={(e) => setFilters(prev => ({ ...prev, search: e.target.value }))}
-                    onKeyPress={(e) => e.key === 'Enter' && handleSearch()}
-                    className="pl-10 bg-black/50 border-white/10 text-white"
-                    data-testid="drilldown-search"
-                  />
-                </div>
+      {/* Filters */}
+      <Card className="bg-slate-900 border-slate-800">
+        <CardContent className="p-4">
+          <div className="flex flex-wrap gap-4">
+            <div className="flex-1 min-w-[200px]">
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
+                <Input
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Search products, customers..."
+                  className="pl-10 bg-slate-800 border-slate-700 text-white"
+                />
               </div>
-
-              {/* Region Filter */}
-              <Select value={filters.region} onValueChange={(v) => handleFilterChange('region', v)}>
-                <SelectTrigger className="w-40 bg-black/50 border-white/10 text-white" data-testid="region-filter">
-                  <SelectValue placeholder="Region" />
-                </SelectTrigger>
-                <SelectContent className="bg-neutral-900 border-white/10">
-                  {regions.map(r => (
-                    <SelectItem key={r} value={r} className="text-white hover:bg-white/10">{r}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-
-              {/* Category Filter */}
-              <Select value={filters.category} onValueChange={(v) => handleFilterChange('category', v)}>
-                <SelectTrigger className="w-40 bg-black/50 border-white/10 text-white" data-testid="category-filter">
-                  <SelectValue placeholder="Category" />
-                </SelectTrigger>
-                <SelectContent className="bg-neutral-900 border-white/10">
-                  {categories.map(c => (
-                    <SelectItem key={c} value={c} className="text-white hover:bg-white/10">{c}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-
-              {/* Actions */}
-              <Button onClick={handleSearch} className="bg-sky-600 hover:bg-sky-500">
-                <Search className="w-4 h-4 mr-2" />
-                Search
-              </Button>
-              
-              {(filters.region !== 'All' || filters.category !== 'All' || filters.search) && (
-                <Button variant="ghost" onClick={clearFilters} className="text-neutral-400">
-                  <X className="w-4 h-4 mr-2" />
-                  Clear
-                </Button>
-              )}
             </div>
+            <Select value={region} onValueChange={setRegion}>
+              <SelectTrigger className="w-40 bg-slate-800 border-slate-700 text-white">
+                <SelectValue placeholder="Region" />
+              </SelectTrigger>
+              <SelectContent className="bg-slate-800 border-slate-700">
+                <SelectItem value="" className="text-white">All Regions</SelectItem>
+                {filters?.regions?.map(r => (
+                  <SelectItem key={r} value={r} className="text-white">{r}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select value={brand} onValueChange={setBrand}>
+              <SelectTrigger className="w-40 bg-slate-800 border-slate-700 text-white">
+                <SelectValue placeholder="Brand" />
+              </SelectTrigger>
+              <SelectContent className="bg-slate-800 border-slate-700">
+                <SelectItem value="" className="text-white">All Brands</SelectItem>
+                {filters?.brands?.map(b => (
+                  <SelectItem key={b} value={b} className="text-white">{b}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select value={zone} onValueChange={setZone}>
+              <SelectTrigger className="w-40 bg-slate-800 border-slate-700 text-white">
+                <SelectValue placeholder="Zone" />
+              </SelectTrigger>
+              <SelectContent className="bg-slate-800 border-slate-700">
+                <SelectItem value="" className="text-white">All Zones</SelectItem>
+                {filters?.zones?.map(z => (
+                  <SelectItem key={z} value={z} className="text-white">{z}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select value={year} onValueChange={setYear}>
+              <SelectTrigger className="w-32 bg-slate-800 border-slate-700 text-white">
+                <SelectValue placeholder="Year" />
+              </SelectTrigger>
+              <SelectContent className="bg-slate-800 border-slate-700">
+                <SelectItem value="" className="text-white">All Years</SelectItem>
+                {filters?.years?.map(y => (
+                  <SelectItem key={y} value={String(y)} className="text-white">{y}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Button variant="ghost" onClick={clearFilters} className="text-slate-400">
+              <X className="w-4 h-4 mr-1" />Clear
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
 
-            {/* Active Filters */}
-            {(filters.region !== 'All' || filters.category !== 'All') && (
-              <div className="flex gap-2">
-                {filters.region !== 'All' && (
-                  <Badge className="bg-sky-500/20 text-sky-400">Region: {filters.region}</Badge>
-                )}
-                {filters.category !== 'All' && (
-                  <Badge className="bg-orange-500/20 text-orange-400">Category: {filters.category}</Badge>
-                )}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* Mini Chart */}
-        <Card className="bg-neutral-900/80 border-white/5">
-          <CardHeader className="pb-2">
-            <CardTitle className="font-heading text-sm text-neutral-400">Quick View</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <ReactECharts option={chartOption} style={{ height: 120 }} />
-          </CardContent>
-        </Card>
+      {/* Summary */}
+      <div className="flex gap-4">
+        <div className="px-4 py-2 bg-slate-900 border border-slate-800 rounded-lg">
+          <span className="text-slate-400 text-sm">Total Records:</span>
+          <span className="text-white font-bold ml-2">{pagination.total.toLocaleString()}</span>
+        </div>
       </div>
 
       {/* Data Table */}
-      <Card className="bg-neutral-900/80 border-white/5">
-        <CardHeader className="flex flex-row items-center justify-between">
-          <div>
-            <CardTitle className="font-heading text-lg">Sales Details</CardTitle>
-            <CardDescription>{pagination.total.toLocaleString()} records found</CardDescription>
+      <Card className="bg-slate-900 border-slate-800">
+        <CardContent className="p-0">
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow className="border-slate-800 hover:bg-transparent">
+                  <TableHead className="text-slate-400">Region</TableHead>
+                  <TableHead className="text-slate-400">Zone</TableHead>
+                  <TableHead className="text-slate-400">Brand</TableHead>
+                  <TableHead className="text-slate-400">Item</TableHead>
+                  <TableHead className="text-slate-400">Dealer</TableHead>
+                  <TableHead className="text-slate-400">Year</TableHead>
+                  <TableHead className="text-slate-400">Month</TableHead>
+                  <TableHead className="text-slate-400 text-right">Sales Qty</TableHead>
+                  <TableHead className="text-slate-400 text-right">Returns</TableHead>
+                  <TableHead className="text-slate-400 text-right">Net Sales</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {loading ? (
+                  <TableRow>
+                    <TableCell colSpan={10} className="text-center py-8 text-slate-500">
+                      Loading...
+                    </TableCell>
+                  </TableRow>
+                ) : data.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={10} className="text-center py-8 text-slate-500">
+                      No data found
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  data.map((row, i) => (
+                    <TableRow key={i} className="border-slate-800">
+                      <TableCell className="text-white">{row.Region}</TableCell>
+                      <TableCell className="text-slate-300">{row.Zone}</TableCell>
+                      <TableCell className="text-slate-300">{row.Brand}</TableCell>
+                      <TableCell className="text-slate-300 max-w-[150px] truncate">{row.ItemName}</TableCell>
+                      <TableCell className="text-slate-300 max-w-[120px] truncate">{row.Debname}</TableCell>
+                      <TableCell className="text-slate-300">{row.Year}</TableCell>
+                      <TableCell className="text-slate-300">{row.Month}</TableCell>
+                      <TableCell className="text-white text-right font-mono">{row.Sales_Qty?.toLocaleString()}</TableCell>
+                      <TableCell className="text-red-400 text-right font-mono">{row.Returns_Q?.toLocaleString()}</TableCell>
+                      <TableCell className="text-cyan-400 text-right font-mono font-bold">{row.Net_Sales_Qty?.toLocaleString()}</TableCell>
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
           </div>
-          <Button variant="outline" className="border-white/20 text-white" onClick={exportCSV} data-testid="export-csv-btn">
-            <Download className="w-4 h-4 mr-2" />
-            {t('exportCSV')}
-          </Button>
-        </CardHeader>
-        <CardContent>
-          {loading ? (
-            <div className="flex items-center justify-center h-64">
-              <div className="spinner" />
-            </div>
-          ) : (
-            <>
-              <div className="rounded-sm border border-white/10 overflow-hidden">
-                <Table>
-                  <TableHeader>
-                    {table.getHeaderGroups().map(headerGroup => (
-                      <TableRow key={headerGroup.id} className="border-white/10 bg-neutral-800">
-                        {headerGroup.headers.map(header => (
-                          <TableHead key={header.id} className="text-neutral-400 font-medium uppercase text-xs tracking-wider">
-                            {header.isPlaceholder ? null : flexRender(header.column.columnDef.header, header.getContext())}
-                          </TableHead>
-                        ))}
-                      </TableRow>
-                    ))}
-                  </TableHeader>
-                  <TableBody>
-                    {table.getRowModel().rows.length ? (
-                      table.getRowModel().rows.map(row => (
-                        <TableRow key={row.id} className="border-white/5 hover:bg-white/5">
-                          {row.getVisibleCells().map(cell => (
-                            <TableCell key={cell.id}>
-                              {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                            </TableCell>
-                          ))}
-                        </TableRow>
-                      ))
-                    ) : (
-                      <TableRow>
-                        <TableCell colSpan={columns.length} className="h-24 text-center text-neutral-400">
-                          No results found
-                        </TableCell>
-                      </TableRow>
-                    )}
-                  </TableBody>
-                </Table>
-              </div>
 
-              {/* Pagination */}
-              <div className="flex items-center justify-between mt-4">
-                <p className="text-neutral-400 text-sm">
-                  Page {pagination.page} of {pagination.totalPages}
-                </p>
-                <div className="flex gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="border-white/20 text-white"
-                    onClick={() => setPagination(prev => ({ ...prev, page: prev.page - 1 }))}
-                    disabled={pagination.page <= 1}
-                  >
-                    <ChevronLeft className="w-4 h-4" />
-                    Previous
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="border-white/20 text-white"
-                    onClick={() => setPagination(prev => ({ ...prev, page: prev.page + 1 }))}
-                    disabled={pagination.page >= pagination.totalPages}
-                  >
-                    Next
-                    <ChevronRight className="w-4 h-4" />
-                  </Button>
-                </div>
-              </div>
-            </>
-          )}
+          {/* Pagination */}
+          <div className="flex items-center justify-between p-4 border-t border-slate-800">
+            <p className="text-slate-400 text-sm">
+              Page {pagination.page} of {pagination.total_pages}
+            </p>
+            <div className="flex gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={pagination.page <= 1}
+                onClick={() => setPagination(p => ({ ...p, page: p.page - 1 }))}
+                className="border-slate-700 text-white"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={pagination.page >= pagination.total_pages}
+                onClick={() => setPagination(p => ({ ...p, page: p.page + 1 }))}
+                className="border-slate-700 text-white"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </Button>
+            </div>
+          </div>
         </CardContent>
       </Card>
     </div>
