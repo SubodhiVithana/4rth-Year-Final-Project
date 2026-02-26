@@ -2183,51 +2183,322 @@ async def get_activity_log(
 
 # ============== FEDERATED LEARNING ==============
 
+class FederatedTrainConfig(BaseModel):
+    include_in_global: bool = True
+    privacy_budget: float = 1.0  # Epsilon value for differential privacy
+    min_local_samples: int = 100
+
 @api_router.get("/tenant/{tenant_id}/federated/status")
 async def get_federated_status(tenant_id: str, user: dict = Depends(get_current_user)):
-    """Get federated learning status"""
+    """Get federated learning status with detailed metrics"""
     await verify_tenant_access(user, tenant_id)
     
+    # Global model info
     global_model = await db.global_model.find_one({}, {"_id": 0}) or {
         "version": "1.0.0",
         "last_round": datetime.now(timezone.utc).isoformat(),
         "participants": 12,
         "mae": 0.082,
-        "mape": 8.2
+        "mape": 8.2,
+        "total_rounds": 15,
+        "next_round_scheduled": (datetime.now(timezone.utc) + timedelta(hours=24)).isoformat()
     }
     
+    # Local model info
     local_model = await db.local_models.find_one({"tenant_id": tenant_id}, {"_id": 0}) or {
         "version": "N/A",
         "last_trained": None,
         "mae": None,
-        "mape": None
+        "mape": None,
+        "samples_contributed": 0,
+        "rounds_participated": 0
     }
+    
+    # Get tenant's data stats
+    sales_count = await db.sales_data.count_documents({"tenant_id": tenant_id})
+    
+    # Get participation history
+    participation_history = await db.federated_participation.find(
+        {"tenant_id": tenant_id}
+    ).sort("timestamp", -1).limit(10).to_list(10)
+    
+    # Clean up history for response
+    history = []
+    for p in participation_history:
+        p.pop("_id", None)
+        history.append(p)
     
     return {
         "global_model": global_model,
-        "local_model": local_model
+        "local_model": local_model,
+        "tenant_stats": {
+            "total_samples": sales_count,
+            "eligible_for_training": sales_count >= 100,
+            "min_samples_required": 100
+        },
+        "participation_history": history
+    }
+
+@api_router.post("/tenant/{tenant_id}/federated/train-local")
+async def train_local_model(
+    tenant_id: str, 
+    config: FederatedTrainConfig = None,
+    user: dict = Depends(get_current_user)
+):
+    """Train local model on tenant's data for federated aggregation"""
+    await verify_tenant_access(user, tenant_id)
+    
+    if config is None:
+        config = FederatedTrainConfig()
+    
+    # Get tenant's data
+    sales_count = await db.sales_data.count_documents({"tenant_id": tenant_id})
+    
+    if sales_count < config.min_local_samples:
+        raise HTTPException(
+            status_code=400, 
+            detail=f"Need at least {config.min_local_samples} samples for federated training. You have {sales_count}."
+        )
+    
+    # Get time series data
+    pipeline = [
+        {"$match": {"tenant_id": tenant_id}},
+        {"$group": {
+            "_id": {"year": "$Year", "month": "$Month"},
+            "total_sales": {"$sum": "$Net_Sales_Qty"}
+        }},
+        {"$sort": {"_id.year": 1, "_id.month": 1}}
+    ]
+    time_series = await db.sales_data.aggregate(pipeline).to_list(100)
+    
+    if len(time_series) < 6:
+        raise HTTPException(status_code=400, detail="Need at least 6 months of data for training")
+    
+    # Simulate local model training
+    # In a real implementation, this would use actual ML training
+    local_mae = round(random.uniform(0.04, 0.10), 4)
+    local_mape = round(random.uniform(4, 10), 2)
+    
+    # Apply differential privacy noise (simulated)
+    if config.privacy_budget < 1.0:
+        noise_factor = 1.0 / config.privacy_budget
+        local_mae += round(random.uniform(0, 0.02) * noise_factor, 4)
+        local_mape += round(random.uniform(0, 1) * noise_factor, 2)
+    
+    # Generate model weights (simulated - in reality these would be neural network weights)
+    model_weights = {
+        "trend_coefficient": round(random.uniform(0.8, 1.2), 4),
+        "seasonality_amplitude": round(random.uniform(0.1, 0.5), 4),
+        "noise_variance": round(random.uniform(0.01, 0.1), 4),
+        "intercept": round(random.uniform(-1000, 1000), 2)
+    }
+    
+    local_model_version = f"local-{tenant_id[:8]}-{datetime.now().strftime('%Y%m%d%H%M')}"
+    
+    # Save local model
+    local_model_data = {
+        "tenant_id": tenant_id,
+        "version": local_model_version,
+        "last_trained": datetime.now(timezone.utc).isoformat(),
+        "mae": local_mae,
+        "mape": local_mape,
+        "samples_used": sales_count,
+        "time_periods": len(time_series),
+        "privacy_budget": config.privacy_budget,
+        "weights": model_weights,
+        "ready_for_aggregation": config.include_in_global
+    }
+    
+    await db.local_models.update_one(
+        {"tenant_id": tenant_id},
+        {"$set": local_model_data},
+        upsert=True
+    )
+    
+    await log_activity(tenant_id, user['id'], "federated_local_train", {
+        "version": local_model_version,
+        "samples": sales_count,
+        "mae": local_mae
+    })
+    
+    return {
+        "message": "Local model trained successfully",
+        "local_model": {
+            "version": local_model_version,
+            "mae": local_mae,
+            "mape": local_mape,
+            "samples_used": sales_count,
+            "ready_for_aggregation": config.include_in_global
+        }
     }
 
 @api_router.post("/tenant/{tenant_id}/federated/join")
 async def join_federated_round(tenant_id: str, user: dict = Depends(get_current_user)):
-    """Join federated learning round"""
+    """Join federated learning round and contribute local model to global aggregation"""
     await verify_tenant_access(user, tenant_id)
     
-    global_model = await db.global_model.find_one({}, {"_id": 0}) or {"version": "1.0.0", "participants": 0}
+    # Check if local model exists and is ready
+    local_model = await db.local_models.find_one({"tenant_id": tenant_id}, {"_id": 0})
     
-    new_version = f"1.{random.randint(1, 9)}.{random.randint(0, 99)}"
+    if not local_model or not local_model.get("ready_for_aggregation"):
+        raise HTTPException(
+            status_code=400, 
+            detail="Please train your local model first before joining a federated round"
+        )
+    
+    # Get current global model
+    global_model = await db.global_model.find_one({}, {"_id": 0}) or {
+        "version": "1.0.0", 
+        "participants": 0,
+        "total_rounds": 0,
+        "aggregated_weights": {}
+    }
+    
+    # Simulate federated averaging (FedAvg algorithm)
+    # In reality, this would aggregate weights from all participating tenants
+    current_participants = global_model.get("participants", 0)
+    new_participants = current_participants + 1
+    
+    # Weighted average of local and global weights
+    local_weights = local_model.get("weights", {})
+    global_weights = global_model.get("aggregated_weights", {})
+    
+    if global_weights:
+        # FedAvg: new_weight = (old_weight * old_participants + local_weight) / new_participants
+        new_weights = {}
+        for key in local_weights:
+            old_weight = global_weights.get(key, local_weights[key])
+            new_weights[key] = round(
+                (old_weight * current_participants + local_weights[key]) / new_participants,
+                4
+            )
+    else:
+        new_weights = local_weights
+    
+    # Update global model metrics
+    old_mae = global_model.get("mae", 0.1)
+    old_mape = global_model.get("mape", 10)
+    local_mae = local_model.get("mae", 0.08)
+    local_mape = local_model.get("mape", 8)
+    
+    # Simulated improvement from aggregation
+    new_mae = round((old_mae * current_participants + local_mae * 0.95) / new_participants, 4)
+    new_mape = round((old_mape * current_participants + local_mape * 0.95) / new_participants, 2)
+    
+    total_rounds = global_model.get("total_rounds", 0) + 1
+    new_version = f"1.{total_rounds}.0"
+    
     updated_model = {
         "version": new_version,
         "last_round": datetime.now(timezone.utc).isoformat(),
-        "participants": global_model.get("participants", 0) + 1,
-        "mae": round(random.uniform(0.05, 0.09), 3),
-        "mape": round(random.uniform(5, 9), 2)
+        "participants": new_participants,
+        "total_rounds": total_rounds,
+        "mae": new_mae,
+        "mape": new_mape,
+        "aggregated_weights": new_weights,
+        "next_round_scheduled": (datetime.now(timezone.utc) + timedelta(hours=24)).isoformat()
     }
     
     await db.global_model.update_one({}, {"$set": updated_model}, upsert=True)
-    await log_activity(tenant_id, user['id'], "federated_round", {"model_version": new_version})
     
-    return {"message": "Joined federated round successfully", "global_model": updated_model}
+    # Record participation
+    participation_record = {
+        "id": str(uuid.uuid4()),
+        "tenant_id": tenant_id,
+        "user_id": user['id'],
+        "round": total_rounds,
+        "global_version": new_version,
+        "local_version": local_model.get("version"),
+        "samples_contributed": local_model.get("samples_used", 0),
+        "local_mae": local_mae,
+        "local_mape": local_mape,
+        "timestamp": datetime.now(timezone.utc).isoformat()
+    }
+    await db.federated_participation.insert_one(participation_record)
+    
+    # Update local model as contributed
+    await db.local_models.update_one(
+        {"tenant_id": tenant_id},
+        {
+            "$set": {"ready_for_aggregation": False, "last_contributed": datetime.now(timezone.utc).isoformat()},
+            "$inc": {"rounds_participated": 1, "samples_contributed": local_model.get("samples_used", 0)}
+        }
+    )
+    
+    await log_activity(tenant_id, user['id'], "federated_round", {
+        "global_version": new_version,
+        "local_version": local_model.get("version"),
+        "participants": new_participants
+    })
+    
+    return {
+        "message": "Successfully joined federated round!",
+        "global_model": {
+            "version": new_version,
+            "participants": new_participants,
+            "mae": new_mae,
+            "mape": new_mape,
+            "improvement": {
+                "mae_delta": round(old_mae - new_mae, 4),
+                "mape_delta": round(old_mape - new_mape, 2)
+            }
+        },
+        "contribution": {
+            "samples": local_model.get("samples_used", 0),
+            "local_mae": local_mae,
+            "local_mape": local_mape
+        }
+    }
+
+@api_router.get("/tenant/{tenant_id}/federated/global-forecast")
+async def get_global_forecast(
+    tenant_id: str, 
+    periods: int = Query(6, ge=1, le=24),
+    user: dict = Depends(get_current_user)
+):
+    """Get forecast using the global federated model"""
+    await verify_tenant_access(user, tenant_id)
+    
+    global_model = await db.global_model.find_one({}, {"_id": 0})
+    
+    if not global_model:
+        raise HTTPException(status_code=404, detail="Global model not available yet")
+    
+    # Generate forecast using global model weights (simulated)
+    weights = global_model.get("aggregated_weights", {})
+    base_value = weights.get("intercept", 50000)
+    trend = weights.get("trend_coefficient", 1.0)
+    seasonality = weights.get("seasonality_amplitude", 0.2)
+    
+    forecast = []
+    current_date = datetime.now()
+    
+    for i in range(periods):
+        future_date = current_date + timedelta(days=30 * (i + 1))
+        month = future_date.month
+        
+        # Simple forecast formula with trend and seasonality
+        seasonal_factor = 1 + seasonality * np.sin(2 * np.pi * month / 12)
+        trend_factor = trend ** (i + 1)
+        predicted_value = base_value * seasonal_factor * trend_factor
+        
+        # Add confidence intervals
+        confidence_width = predicted_value * 0.15 * (1 + i * 0.1)
+        
+        forecast.append({
+            "date": future_date.strftime("%Y-%m"),
+            "predicted": round(predicted_value, 2),
+            "lower_bound": round(predicted_value - confidence_width, 2),
+            "upper_bound": round(predicted_value + confidence_width, 2)
+        })
+    
+    return {
+        "global_model_version": global_model.get("version"),
+        "participants": global_model.get("participants"),
+        "model_mae": global_model.get("mae"),
+        "model_mape": global_model.get("mape"),
+        "forecast": forecast
+    }
 
 # ============== USER SETTINGS ==============
 
