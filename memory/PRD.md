@@ -1,65 +1,46 @@
 # B2B Intellica - Product Requirements Document
 
 ## Overview
-B2B Intellica is a Federated Business Intelligence (BI) and Sales Technology platform designed for Sri Lankan manufacturing companies.
+B2B Intellica is a Federated BI platform for Sri Lankan manufacturers.
 
 ## What's Been Implemented ✅
 
 ### Authentication
-- [x] Simulated Zero-Knowledge Proof (ZKP) for login
-- [x] Tenant isolation - users can only access their company's data
-- [x] Auto-generated registration numbers during signup
-- [x] Registration number auto-lookup from email (read-only)
-- [x] OTP-based key recovery
-
-### Dashboard Pages
-- [x] Landing Page with company branding
-- [x] Auth Portal (Login/Signup/Recovery tabs)
-- [x] Network Hub (tenant selector)
-- [x] Common Hub (aggregated industry data)
-- [x] Tenant Dashboard with correct sidebar order
-
-### Machine Learning
-- [x] Prophet forecasting
-- [x] ARIMA forecasting
-- [x] Exponential Smoothing
-- [x] Auto model selection with reasoning
-- [x] Apriori/FP-Growth association rules
-- [x] T-Test/Cohen's d statistical analysis
+- [x] Simulated Zero-Knowledge Proof (ZKP) login
+- [x] Tenant isolation
+- [x] Auto-generated registration numbers
+- [x] Registration number auto-lookup from email
 
 ### Features
 - [x] Data Upload (CSV/Excel)
+- [x] ML Forecasting (Prophet, ARIMA, Exponential Smoothing)
+- [x] Combo Engine (Apriori, FP-Growth)
 - [x] PDF/CSV/Excel downloads
 - [x] Sri Lanka GeoJSON map (ECharts)
-- [x] Multi-language support
 
 ### Local Setup Fixes (Dec 2025)
+- [x] **Migrated from Create React App to Vite** - Node.js v24 compatible!
 - [x] Removed `emergentintegrations` from requirements.txt
 - [x] Fixed numpy version (1.26.4 stable)
-- [x] Replaced `craco` with `react-app-rewired` (Node.js v24 compatible)
-- [x] Created `.env` and `.env.local` files
-- [x] Added `config-overrides.js` for @ alias support
-- [x] Updated README with troubleshooting guide
+- [x] Created `.env` files for both backend and frontend
+- [x] Renamed config files to .cjs for ES modules compatibility
+- [x] Renamed lib files to .jsx
 
 ## Tech Stack
-- **Frontend**: React 18, react-app-rewired, Tailwind CSS, shadcn/ui, ECharts 5
+- **Frontend**: React 18, **Vite 6**, Tailwind CSS, shadcn/ui, ECharts 5
 - **Backend**: FastAPI, Motor (async MongoDB), Pydantic
-- **Database**: MongoDB Atlas (free tier compatible)
+- **Database**: MongoDB Atlas
 - **ML**: Prophet, statsmodels, mlxtend, scipy
 
 ## Files Modified for Local Setup
+- `/app/frontend/package.json` - Changed to Vite
+- `/app/frontend/vite.config.js` - Created Vite config
+- `/app/frontend/index.html` - Moved to root for Vite
+- `/app/frontend/postcss.config.cjs` - Renamed for ES modules
+- `/app/frontend/tailwind.config.cjs` - Renamed for ES modules
+- `/app/frontend/src/index.jsx` - Renamed from .js
+- `/app/frontend/src/App.jsx` - Renamed from .js
+- `/app/frontend/src/lib/*.jsx` - Renamed from .js
+- `/app/frontend/.env` - Uses VITE_ prefix
 - `/app/backend/requirements.txt` - Removed emergentintegrations, fixed numpy
-- `/app/frontend/package.json` - Changed to react-app-rewired
-- `/app/frontend/config-overrides.js` - Created for @ alias
-- `/app/backend/.env` - Created with placeholder
-- `/app/frontend/.env.local` - Created with localhost config
-- `/app/README.md` - Complete setup & troubleshooting guide
-
-## Test Credentials
-- Email: john@testmfg.com
-- Registration No: REG20260226319458
-
-## Backlog
-- [ ] ML model tuning options UI
-- [ ] Real email for OTPs
-- [ ] Large file chunking
+- `/app/backend/.env` - MongoDB Atlas placeholder
