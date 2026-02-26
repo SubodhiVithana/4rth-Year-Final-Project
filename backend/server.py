@@ -2460,7 +2460,7 @@ async def websocket_endpoint(websocket: WebSocket, tenant_id: str):
         if user_tenant != tenant_id:
             await websocket.close(code=4003)
             return
-    except:
+    except Exception:
         await websocket.close(code=4001)
         return
     
