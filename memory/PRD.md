@@ -1,100 +1,191 @@
 # B2B Intellica - Product Requirements Document
 
-## Original Problem Statement
-B2B Intellica is a full-stack, enterprise-style Federated Business Intelligence (BI) and Sales Technology platform designed for manufacturing companies to analyze sales performance, forecast demand, and make data-driven decisions without sharing raw data.
+## 🎯 Overview
+B2B Intellica is an enterprise-grade Federated Business Intelligence (BI) and Sales Technology platform designed for Sri Lankan manufacturing companies. It enables businesses to analyze sales performance, forecast demand, and make data-driven decisions while maintaining complete data privacy through federated learning concepts.
 
-## Architecture
-- **Frontend**: React + shadcn/ui + Tailwind CSS + ECharts
-- **Backend**: FastAPI + Motor (MongoDB async) + APScheduler
-- **Database**: MongoDB with shared collections + tenant_id isolation
-- **Authentication**: Simulated Zero-Knowledge Proof (ZKP) with challenge-response
-- **Forecasting**: Simulated Federated Learning with local/global models
-- **Scheduler**: APScheduler for scheduled report generation
+## ✅ What's Been Implemented (Phase 1 - Feb 2026)
 
-## User Personas
-1. **Manufacturing Company Admin**: Creates workspace, manages users, uploads sales data
-2. **Business Analyst**: Views dashboards, runs drill-down analytics, generates reports
-3. **Data Scientist**: Runs local training, participates in federated rounds
+### 1. Landing Page
+- [x] Hero section with ML model showcase (Prophet, ARIMA, Apriori, T-Test)
+- [x] Trust bullets (Privacy, Multi-tenant, ZKP)
+- [x] Feature cards for all ML capabilities
+- [x] Stats section
+- [x] How it Works section
+- [x] CTA section
+- [x] Footer
 
-## What's Been Implemented (January 19, 2026)
+### 2. Authentication Portal
+- [x] Login tab with ZKP authentication
+- [x] Signup tab with workspace creation
+- [x] Recovery tab with OTP (simulated)
+- [x] Private key download (not displayed on screen, download only)
+- [x] Language selector (EN/SI/TA)
+- [x] Registration Number as primary key for tenant isolation
 
-### Backend APIs
-- ✅ Auth: /signup, /challenge, /verify, /recover/send-otp, /verify-otp
-- ✅ Common: /industry-trends, /global-forecast, /top-categories, /top-regions, /platform-health, /announcements
-- ✅ Tenant: /overview, /sales/details, /upload, /data-quality, /forecast, /train, /federate
-- ✅ Reports: /generate, /download/pdf, /download/excel
-- ✅ Activity: /activity log with filters
-- ✅ Settings: /users, /user/profile
-- ✅ **NEW** Scheduled Reports: /schedules (CRUD), /schedules/{id}/history
-- ✅ **NEW** Data Quality Auto-Fix: /data-quality/auto-fix
+### 3. Network Hub
+- [x] Welcome banner
+- [x] Quick action cards (Common Hub, My Dashboard, Settings)
+- [x] Workspace card with company details
+- [x] Enter Dashboard button
 
-### Frontend Pages
-- ✅ Landing Page (hero, features, demo video placeholder)
-- ✅ Login Page (ZKP challenge-response)
-- ✅ Signup Page (tenant + admin + keypair generation)
-- ✅ Recovery Page (OTP-based key recovery)
-- ✅ Common Dashboard (aggregated metrics)
-- ✅ Tenant Selector
-- ✅ Tenant Dashboard Shell with navigation
-- ✅ Overview (KPIs + Date Picker + **GeoJSON Map** + Region Cards toggle)
-- ✅ Drill-down Analytics (filterable data table)
-- ✅ Upload & Data Quality (with **Auto-Fix tab**)
-- ✅ Forecasting (local vs global model comparison)
-- ✅ Reports (generate + download + scheduled reports with APScheduler)
-- ✅ Activity Log (audit trail)
-- ✅ Settings (profile, language, security, users)
+### 4. Common Hub (Industry Insights)
+- [x] Industry KPI cards
+- [x] Industry sales trend chart
+- [x] Global demand forecast chart
+- [x] Top regions chart
+- [x] Top categories chart
+- [x] Platform health status
+- [x] Announcements
 
-### New Features Added (Update 4)
+### 5. Tenant Dashboard Shell
+- [x] Collapsible sidebar with navigation
+- [x] Company info in sidebar
+- [x] Top bar with language selector and user menu
+- [x] Correct sidebar order:
+  1. Overview
+  2. Data Upload
+  3. Training & Forecasting
+  4. Drill-down Analytics
+  5. Combo Engine
+  6. KPI & A/B Testing
+  7. Reports
+  8. Federated Hub
+  9. Activity Log
+  10. Settings
 
-#### 1. GeoJSON Map for Sri Lanka
-- Interactive ECharts geo map with all 9 provinces
-- Color-coded by sales volume (visual map)
-- Click-to-drill-down functionality
-- Toggle between Map view and Cards view
-- Fullscreen mode support
-- Quick stats for top 3 regions
-- Files: `/app/frontend/src/components/GeoMapSriLanka.jsx`, `/app/frontend/public/sri-lanka-provinces.geojson`
+### 6. Overview Page
+- [x] KPI cards (Total Sales, Growth, Top Region, Top Product, Forecast Accuracy, Data Quality)
+- [x] Monthly sales trend chart
+- [x] Regional sales chart with drill-down links
+- [x] Brand sales cards
+- [x] Quick action cards for ML features
 
-#### 2. APScheduler for Scheduled Jobs (Production Ready)
-- Backend integration with APScheduler (AsyncIOScheduler)
-- Supports daily/weekly/monthly scheduling
-- Jobs persist in MongoDB and reload on startup
-- CronTrigger-based execution
-- CRUD APIs for schedule management
-- Schedule history tracking
-- Files: Updated `/app/backend/server.py`
+### 7. Data Upload Page
+- [x] Drag & drop file upload (CSV/Excel)
+- [x] 300MB max file size
+- [x] Data quality validation
+- [x] Required columns display
+- [x] Upload result with quality metrics
+- [x] Expected columns: Zone, Dealcode, DebCode, Debname, Region, Brand, Itemcode, ItemName, Year, Month, Sales_Qty, Returns_Q, Net_Sales_Qty
 
-#### 3. Data Quality Auto-Fix
-- 4 fix types: Fill Missing, Remove Duplicates, Trim Whitespace, Standardize Dates
-- Multi-select fix options with visual feedback
-- Run all selected fixes at once
-- Quick action buttons for individual fixes
-- Fix results with success/failure status
-- Auto-recalculate quality score after fixes
-- "Auto-Fix This Issue" button in recommendations
+### 8. Training & Forecasting Page
+- [x] Model cards (Prophet, ARIMA, Exponential Smoothing, Naive Baseline)
+- [x] Auto-analyze dataset button
+- [x] Model recommendation with reasons
+- [x] Training configuration with forecast periods slider
+- [x] Model comparison table with MAE, MAPE
+- [x] Forecast predictions table
+- [x] CSV download
 
-## Components Created
-- `/app/frontend/src/components/DateRangePicker.jsx`
-- `/app/frontend/src/components/RegionMap.jsx`
-- `/app/frontend/src/components/GeoMapSriLanka.jsx`
+### 9. Drill-down Analytics Page
+- [x] Search filter
+- [x] Region, Brand, Zone, Year filters
+- [x] Paginated data table
+- [x] CSV and PDF download
 
-## Notes for Research/Viva
-- "ZKP is simulated with challenge-response; production would use snarkjs/circom"
-- "Federated learning is simulated; production would use PySyft/Flower"
-- "GeoJSON boundaries are simplified; production would use official boundaries"
-- "APScheduler is production-ready; jobs run at 6 AM by default"
+### 10. Combo Engine Page
+- [x] Algorithm selector (Apriori/FP-Growth)
+- [x] Min Support and Confidence sliders
+- [x] Association rules table
+- [x] Top bundles cards
+- [x] CSV download
 
-## All Features Completed ✅
-- [x] Core authentication flow (ZKP)
-- [x] Multi-tenant data isolation
-- [x] Dashboard with KPIs and charts
-- [x] Date range picker
-- [x] Region-based drill-down (Cards + GeoJSON Map)
-- [x] Data upload and validation
-- [x] Detailed data quality metrics
-- [x] Smart recommendations
-- [x] Data quality auto-fix
-- [x] Scheduled report generation (APScheduler)
-- [x] Report download (PDF/Excel)
-- [x] Activity audit logs
-- [x] Multilingual support (en/si/ta)
+### 11. KPI & A/B Testing Page
+- [x] Group A and Group B selectors
+- [x] Metric selector (Net Sales Qty, Sales Qty, Returns)
+- [x] T-Test results (t-statistic, p-value)
+- [x] Cohen's d effect size
+- [x] Interpretation text
+- [x] Download results
+
+### 12. Reports Page
+- [x] Generate tab with PDF, CSV, Excel download
+- [x] Scheduled tab with create schedule form
+- [x] Schedule list with enable/disable toggle
+
+### 13. Federated Hub Page
+- [x] Local model status
+- [x] Global model status
+- [x] Join federated round button
+- [x] How it works explanation
+- [x] Privacy notice
+
+### 14. Activity Log Page
+- [x] Action type filter
+- [x] Timeline with icons
+- [x] Pagination
+
+### 15. Settings Page
+- [x] Profile tab (name, email, role, registration no)
+- [x] Language tab (EN/SI/TA)
+- [x] Security tab
+- [x] Users tab (admin only)
+
+## 🔐 Security Features
+- Tenant isolation via Registration Number (primary key)
+- Users can ONLY access their own company's dashboard
+- ZKP authentication (simulated)
+- Private key download-only (not displayed)
+- OTP recovery to registered email only
+
+## 🤖 ML Models Implemented
+1. **Forecasting**
+   - Prophet (Facebook) - for seasonal data
+   - ARIMA - for trend data
+   - Exponential Smoothing - recent-weighted
+   - Naive Baseline - comparison
+   
+2. **Association Rules**
+   - Apriori - standard
+   - FP-Growth - ultra-fast
+   
+3. **Statistical Testing**
+   - T-Test (Independent Samples)
+   - Cohen's d (Effect Size)
+
+## 📊 Dataset Schema
+| Column | Type | Description |
+|--------|------|-------------|
+| Zone | Text | Geographic zone |
+| Dealcode | Code | Dealer code |
+| DebCode | Code | Debit code |
+| Debname | Text | Dealer name |
+| Region | Text | Sales region |
+| Brand | Text | Product brand |
+| Itemcode | Code | Item code |
+| ItemName | Text | Item name |
+| Year | Number | Year |
+| Month | Number | Month |
+| Sales_Qty | Number | Sales quantity |
+| Returns_Q | Number | Returns quantity |
+| Net_Sales_Qty | Number | Net sales (Sales - Returns) |
+
+## 🌐 Languages Supported
+- English (en)
+- Sinhala (si) - සිංහල
+- Tamil (ta) - தமிழ்
+
+## 🏗️ Architecture
+```
+Frontend: React + shadcn/ui + Tailwind CSS
+Backend: FastAPI + Motor (async MongoDB)
+Database: MongoDB
+Scheduler: APScheduler
+ML: Prophet, statsmodels, mlxtend, scipy
+```
+
+## 📁 Key Files
+- `/app/backend/server.py` - Single-file backend with all APIs
+- `/app/frontend/src/App.js` - Main router
+- `/app/frontend/src/pages/AuthPortal.jsx` - Authentication
+- `/app/frontend/src/pages/TenantDashboard.jsx` - Dashboard shell
+- `/app/frontend/src/pages/tenant/*.jsx` - Feature pages
+
+## 🔄 Simulated Features (for demo)
+- ZKP Authentication (real would use snarkjs/circom)
+- Federated Learning (real would use PySyft/Flower)
+- OTP delivery (just logged to console)
+
+## 📝 Next Steps (User to Inform)
+- User will provide additional changes after reviewing current implementation
+- Potential enhancements based on user feedback
