@@ -12,7 +12,7 @@ import { Key, Loader2, AlertTriangle, Download, Copy, Check, Mail, ShieldCheck, 
 import { toast } from 'sonner';
 import { useI18n } from '../lib/i18n';
 
-const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
+const API = `${import.meta.env.VITE_BACKEND_URL}/api`;
 
 export default function RecoveryPage() {
   const navigate = useNavigate();

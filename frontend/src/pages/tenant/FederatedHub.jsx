@@ -7,7 +7,7 @@ import { Alert, AlertDescription } from '../../components/ui/alert';
 import { Globe, Cpu, Users, TrendingUp, Loader2, CheckCircle, Shield } from 'lucide-react';
 import { toast } from 'sonner';
 
-const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
+const API = `${import.meta.env.VITE_BACKEND_URL}/api`;
 
 export default function FederatedHub() {
   const { tenantId } = useParams();
