@@ -18,10 +18,119 @@ export default function Overview() {
   const { t } = useI18n();
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState(null);
+  const mapRef = useRef(null);
+  const chartInstance = useRef(null);
 
   useEffect(() => {
     fetchOverview();
   }, [tenantId]);
+
+  // Initialize ECharts map when regional data changes
+  useEffect(() => {
+    if (data?.regional_sales && mapRef.current) {
+      initMap();
+    }
+    return () => {
+      if (chartInstance.current) {
+        chartInstance.current.dispose();
+      }
+    };
+  }, [data?.regional_sales]);
+
+  const initMap = async () => {
+    try {
+      // Fetch GeoJSON
+      const response = await fetch('/sri-lanka-provinces.geojson');
+      const geoJson = await response.json();
+      
+      // Register map with ECharts
+      echarts.registerMap('sri-lanka', geoJson);
+      
+      // Dispose existing chart if any
+      if (chartInstance.current) {
+        chartInstance.current.dispose();
+      }
+      
+      // Create chart instance
+      chartInstance.current = echarts.init(mapRef.current, 'dark');
+      
+      // Prepare data for map
+      const mapData = data.regional_sales.map(item => ({
+        name: item.region,
+        value: item.sales
+      }));
+      
+      const maxSales = Math.max(...mapData.map(d => d.value));
+      
+      const option = {
+        backgroundColor: 'transparent',
+        tooltip: {
+          trigger: 'item',
+          formatter: function(params) {
+            return `<div style="padding: 8px;">
+              <strong>${params.name}</strong><br/>
+              Sales: ${params.value?.toLocaleString() || 'No data'}
+            </div>`;
+          },
+          backgroundColor: '#1e293b',
+          borderColor: '#334155',
+          textStyle: { color: '#fff' }
+        },
+        visualMap: {
+          min: 0,
+          max: maxSales,
+          text: ['High', 'Low'],
+          realtime: false,
+          calculable: true,
+          inRange: {
+            color: ['#164e63', '#0891b2', '#06b6d4', '#22d3ee']
+          },
+          textStyle: { color: '#94a3b8' },
+          left: 'left',
+          top: 'bottom'
+        },
+        series: [
+          {
+            name: 'Sales by Region',
+            type: 'map',
+            map: 'sri-lanka',
+            roam: true,
+            zoom: 1.2,
+            label: {
+              show: true,
+              color: '#fff',
+              fontSize: 10
+            },
+            emphasis: {
+              label: { show: true, color: '#fff' },
+              itemStyle: { areaColor: '#0ea5e9' }
+            },
+            itemStyle: {
+              borderColor: '#334155',
+              borderWidth: 1
+            },
+            data: mapData
+          }
+        ]
+      };
+      
+      chartInstance.current.setOption(option);
+      
+      // Handle resize
+      const handleResize = () => chartInstance.current?.resize();
+      window.addEventListener('resize', handleResize);
+      
+      // Handle click for drill-down
+      chartInstance.current.on('click', (params) => {
+        if (params.name) {
+          navigate(`/tenant/${tenantId}/drilldown?region=${params.name}`);
+        }
+      });
+      
+    } catch (error) {
+      console.error('Failed to initialize map:', error);
+    }
+  };
 
   const fetchOverview = async () => {
     try {
