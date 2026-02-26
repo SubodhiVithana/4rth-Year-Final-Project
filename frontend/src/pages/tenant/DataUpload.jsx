@@ -8,12 +8,15 @@ import { Alert, AlertDescription } from '../../components/ui/alert';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs';
 import { 
   Upload, FileSpreadsheet, CheckCircle, XCircle, AlertCircle, Database,
-  Loader2, Download, RefreshCw, Trash2
+  Loader2, Download, RefreshCw, Trash2, Layers
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useI18n } from '../../lib/i18n';
 
 const API = `${import.meta.env.VITE_BACKEND_URL}/api`;
+
+// Chunk size: 5MB
+const CHUNK_SIZE = 5 * 1024 * 1024;
 
 export default function DataUpload() {
   const { tenantId } = useParams();
@@ -25,6 +28,8 @@ export default function DataUpload() {
   const [uploadResult, setUploadResult] = useState(null);
   const [qualityData, setQualityData] = useState(null);
   const [dragOver, setDragOver] = useState(false);
+  const [uploadStatus, setUploadStatus] = useState('');
+  const [isChunkedUpload, setIsChunkedUpload] = useState(false);
 
   // Expected columns based on user's dataset
   const expectedColumns = [
@@ -57,26 +62,24 @@ export default function DataUpload() {
       return;
     }
 
-    const maxSize = 300 * 1024 * 1024; // 300MB
+    const maxSize = 500 * 1024 * 1024; // 500MB for chunked upload
     if (file.size > maxSize) {
-      toast.error('File too large. Maximum size is 300MB.');
+      toast.error('File too large. Maximum size is 500MB.');
       return;
     }
+
+    // Use chunked upload for files > 50MB
+    const useChunked = file.size > 50 * 1024 * 1024;
+    setIsChunkedUpload(useChunked);
 
     setFile(file);
     setUploadResult(null);
-    toast.success(`File selected: ${file.name}`);
+    setUploadStatus('');
+    toast.success(`File selected: ${file.name} ${useChunked ? '(will use chunked upload)' : ''}`);
   };
 
-  const handleUpload = async () => {
-    if (!file) {
-      toast.error('Please select a file first');
-      return;
-    }
-
-    setUploading(true);
-    setUploadProgress(0);
-
+  // Standard upload for smaller files
+  const handleStandardUpload = async () => {
     const formData = new FormData();
     formData.append('file', file);
 
@@ -98,9 +101,85 @@ export default function DataUpload() {
       toast.success(`Successfully uploaded ${response.data.total_records.toLocaleString()} records!`);
     } catch (error) {
       toast.error(error.response?.data?.detail || 'Upload failed');
-    } finally {
-      setUploading(false);
     }
+  };
+
+  // Chunked upload for large files
+  const handleChunkedUpload = async () => {
+    const totalChunks = Math.ceil(file.size / CHUNK_SIZE);
+    
+    try {
+      // Step 1: Initialize upload session
+      setUploadStatus('Initializing upload...');
+      const initResponse = await axios.post(`${API}/tenant/${tenantId}/upload/init`, {
+        filename: file.name,
+        total_chunks: totalChunks,
+        total_size: file.size
+      });
+      
+      const uploadId = initResponse.data.upload_id;
+      setUploadStatus(`Upload session created: ${uploadId.slice(0, 8)}...`);
+
+      // Step 2: Upload chunks
+      for (let i = 0; i < totalChunks; i++) {
+        const start = i * CHUNK_SIZE;
+        const end = Math.min(start + CHUNK_SIZE, file.size);
+        const chunk = file.slice(start, end);
+        
+        const formData = new FormData();
+        formData.append('file', chunk, `chunk_${i}`);
+        
+        setUploadStatus(`Uploading chunk ${i + 1}/${totalChunks}...`);
+        
+        await axios.post(
+          `${API}/tenant/${tenantId}/upload/chunk/${uploadId}/${i}`,
+          formData,
+          {
+            headers: { 'Content-Type': 'multipart/form-data' }
+          }
+        );
+        
+        const progress = Math.round(((i + 1) / totalChunks) * 90); // Reserve 10% for processing
+        setUploadProgress(progress);
+      }
+
+      // Step 3: Complete upload and process file
+      setUploadStatus('Processing file...');
+      setUploadProgress(95);
+      
+      const completeResponse = await axios.post(`${API}/tenant/${tenantId}/upload/complete`, {
+        upload_id: uploadId,
+        filename: file.name
+      });
+
+      setUploadProgress(100);
+      setUploadResult(completeResponse.data);
+      setQualityData(completeResponse.data);
+      setUploadStatus('Upload complete!');
+      toast.success(`Successfully uploaded ${completeResponse.data.total_records.toLocaleString()} records!`);
+      
+    } catch (error) {
+      setUploadStatus('Upload failed');
+      toast.error(error.response?.data?.detail || 'Chunked upload failed');
+    }
+  };
+
+  const handleUpload = async () => {
+    if (!file) {
+      toast.error('Please select a file first');
+      return;
+    }
+
+    setUploading(true);
+    setUploadProgress(0);
+
+    if (isChunkedUpload) {
+      await handleChunkedUpload();
+    } else {
+      await handleStandardUpload();
+    }
+
+    setUploading(false);
   };
 
   const fetchQualityData = async () => {
@@ -123,7 +202,7 @@ export default function DataUpload() {
       {/* Header */}
       <div>
         <h1 className="text-3xl font-bold text-white">Data Upload</h1>
-        <p className="text-slate-400 mt-1">Upload your sales data (CSV or Excel, max 300MB)</p>
+        <p className="text-slate-400 mt-1">Upload your sales data (CSV or Excel, max 500MB with chunked upload)</p>
       </div>
 
       <Tabs defaultValue="upload" className="space-y-6">
@@ -149,7 +228,7 @@ export default function DataUpload() {
             <Card className="bg-slate-900 border-slate-800">
               <CardHeader>
                 <CardTitle className="text-white">Upload File</CardTitle>
-                <CardDescription>Drag & drop or click to select</CardDescription>
+                <CardDescription>Drag & drop or click to select (supports large files up to 500MB)</CardDescription>
               </CardHeader>
               <CardContent>
                 <div
@@ -175,27 +254,38 @@ export default function DataUpload() {
                   <p className="text-white font-medium mb-2">
                     {dragOver ? 'Drop file here' : 'Click or drag file to upload'}
                   </p>
-                  <p className="text-slate-500 text-sm">CSV or Excel • Max 300MB</p>
+                  <p className="text-slate-500 text-sm">CSV or Excel • Max 500MB</p>
+                  <p className="text-slate-600 text-xs mt-2">Large files (50MB+) use chunked upload automatically</p>
                 </div>
 
                 {/* Selected File */}
                 {file && (
-                  <div className="mt-4 p-4 bg-slate-800 rounded-lg flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                      <FileSpreadsheet className="w-10 h-10 text-cyan-500" />
-                      <div>
-                        <p className="text-white font-medium">{file.name}</p>
-                        <p className="text-slate-500 text-sm">{formatFileSize(file.size)}</p>
+                  <div className="mt-4 p-4 bg-slate-800 rounded-lg">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-3">
+                        <FileSpreadsheet className="w-10 h-10 text-cyan-500" />
+                        <div>
+                          <p className="text-white font-medium">{file.name}</p>
+                          <p className="text-slate-500 text-sm">{formatFileSize(file.size)}</p>
+                        </div>
                       </div>
+                      <Button 
+                        variant="ghost" 
+                        size="icon"
+                        onClick={() => { setFile(null); setUploadResult(null); setIsChunkedUpload(false); }}
+                        className="text-slate-400 hover:text-red-500"
+                      >
+                        <Trash2 className="w-5 h-5" />
+                      </Button>
                     </div>
-                    <Button 
-                      variant="ghost" 
-                      size="icon"
-                      onClick={() => { setFile(null); setUploadResult(null); }}
-                      className="text-slate-400 hover:text-red-500"
-                    >
-                      <Trash2 className="w-5 h-5" />
-                    </Button>
+                    
+                    {/* Chunked Upload Indicator */}
+                    {isChunkedUpload && (
+                      <div className="mt-3 flex items-center gap-2 text-amber-400 text-sm">
+                        <Layers className="w-4 h-4" />
+                        <span>Large file detected - using chunked upload for reliability</span>
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -203,10 +293,15 @@ export default function DataUpload() {
                 {uploading && (
                   <div className="mt-4 space-y-2">
                     <div className="flex justify-between text-sm">
-                      <span className="text-slate-400">Uploading...</span>
+                      <span className="text-slate-400">{uploadStatus || 'Uploading...'}</span>
                       <span className="text-white">{uploadProgress}%</span>
                     </div>
                     <Progress value={uploadProgress} className="h-2" />
+                    {isChunkedUpload && (
+                      <p className="text-slate-500 text-xs">
+                        Chunked upload in progress - do not close this page
+                      </p>
+                    )}
                   </div>
                 )}
 
@@ -218,7 +313,7 @@ export default function DataUpload() {
                   data-testid="upload-btn"
                 >
                   {uploading ? (
-                    <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Uploading...</>
+                    <><Loader2 className="mr-2 h-4 w-4 animate-spin" />{uploadStatus || 'Uploading...'}</>
                   ) : (
                     <><Upload className="mr-2 h-4 w-4" />Upload & Validate</>
                   )}
