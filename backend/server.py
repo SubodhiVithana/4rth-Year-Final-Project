@@ -1141,26 +1141,26 @@ async def run_ab_test(
         "group_a": {
             "name": f"{group_a_field}: {group_a_value}",
             "count": len(group_a_values),
-            "mean": round(np.mean(group_a_values), 2),
-            "std": round(np.std(group_a_values), 2)
+            "mean": round(float(np.mean(group_a_values)), 2),
+            "std": round(float(np.std(group_a_values)), 2)
         },
         "group_b": {
             "name": f"{group_b_field}: {group_b_value}",
             "count": len(group_b_values),
-            "mean": round(np.mean(group_b_values), 2),
-            "std": round(np.std(group_b_values), 2)
+            "mean": round(float(np.mean(group_b_values)), 2),
+            "std": round(float(np.std(group_b_values)), 2)
         },
         "test_results": {
-            "t_statistic": round(t_stat, 4),
-            "p_value": round(p_value, 6),
-            "significant": p_value < 0.05,
-            "cohens_d": round(cohens_d, 4),
+            "t_statistic": round(float(t_stat), 4),
+            "p_value": round(float(p_value), 6),
+            "significant": bool(p_value < 0.05),
+            "cohens_d": round(float(cohens_d), 4),
             "effect_size": effect_size
         },
         "interpretation": f"The difference is {'statistically significant' if p_value < 0.05 else 'not statistically significant'} (p={p_value:.4f}) with a {effect_size} effect size."
     }
     
-    await log_activity(tenant_id, user['id'], "ab_test", {"group_a": group_a_value, "group_b": group_b_value, "significant": p_value < 0.05})
+    await log_activity(tenant_id, user['id'], "ab_test", {"group_a": group_a_value, "group_b": group_b_value, "significant": bool(p_value < 0.05)})
     
     return result
 
