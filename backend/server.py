@@ -86,7 +86,7 @@ class ConnectionManager:
             for connection in self.active_connections[tenant_id]:
                 try:
                     await connection.send_json(message)
-                except:
+                except Exception:
                     pass
 
 ws_manager = ConnectionManager()
