@@ -71,6 +71,18 @@ async def run_scheduled_report(schedule_id: str, tenant_id: str, report_type: st
             {"id": schedule_id},
             {"$set": {"last_run": datetime.now(timezone.utc).isoformat()}, "$inc": {"run_count": 1}}
         )
+        
+        # Simulate email notification
+        schedule = await db.scheduled_reports.find_one({"id": schedule_id})
+        if schedule:
+            user = await db.users.find_one({"id": schedule.get("created_by")})
+            if user:
+                logger.info(f"📧 EMAIL NOTIFICATION SIMULATED")
+                logger.info(f"   To: {user.get('email')}")
+                logger.info(f"   Subject: B2B Intellica - Scheduled Report Ready")
+                logger.info(f"   Body: Your {report_type} report ({format_type.upper()}) has been generated.")
+                logger.info(f"   Report ID: {report_data['id']}")
+        
         logger.info(f"Scheduled report {schedule_id} completed")
     except Exception as e:
         logger.error(f"Scheduled report {schedule_id} failed: {str(e)}")
