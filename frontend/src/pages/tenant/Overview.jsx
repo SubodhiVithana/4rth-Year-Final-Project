@@ -320,42 +320,62 @@ export default function Overview() {
               </CardContent>
             </Card>
 
-            {/* Regional Sales */}
+            {/* Sri Lanka Map */}
             <Card className="bg-slate-900 border-slate-800">
               <CardHeader>
-                <CardTitle className="text-white">Sales by Region</CardTitle>
-                <CardDescription>Click region to drill down</CardDescription>
+                <CardTitle className="text-white flex items-center gap-2">
+                  <MapPin className="w-5 h-5 text-cyan-500" />
+                  Sales by Region (Sri Lanka)
+                </CardTitle>
+                <CardDescription>Click a province to drill down</CardDescription>
               </CardHeader>
               <CardContent>
                 {data?.regional_sales?.length > 0 ? (
-                  <div className="space-y-3">
-                    {data.regional_sales.slice(0, 8).map((item, i) => (
-                      <div 
-                        key={i} 
-                        className="cursor-pointer hover:bg-slate-800 p-2 rounded-lg transition-colors"
-                        onClick={() => navigate(`/tenant/${tenantId}/drilldown?region=${item.region}`)}
-                      >
-                        <div className="flex justify-between mb-1">
-                          <span className="text-white text-sm">{item.region}</span>
-                          <span className="text-slate-400 text-sm">{item.sales.toLocaleString()}</span>
-                        </div>
-                        <div className="h-2 bg-slate-700 rounded-full overflow-hidden">
-                          <div 
-                            className="h-full bg-cyan-600 rounded-full"
-                            style={{ width: `${(item.sales / data.regional_sales[0].sales) * 100}%` }}
-                          />
-                        </div>
-                      </div>
-                    ))}
-                  </div>
+                  <div ref={mapRef} className="h-72 w-full" data-testid="sri-lanka-map" />
                 ) : (
-                  <div className="h-64 flex items-center justify-center text-slate-500">
+                  <div className="h-72 flex items-center justify-center text-slate-500">
                     No regional data available
                   </div>
                 )}
               </CardContent>
             </Card>
           </div>
+
+          {/* Regional Sales Bar List */}
+          <Card className="bg-slate-900 border-slate-800">
+            <CardHeader>
+              <CardTitle className="text-white">Regional Performance</CardTitle>
+              <CardDescription>Click region to see detailed breakdown</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {data?.regional_sales?.length > 0 ? (
+                <div className="grid md:grid-cols-2 gap-3">
+                  {data.regional_sales.slice(0, 8).map((item, i) => (
+                    <div 
+                      key={i} 
+                      className="cursor-pointer hover:bg-slate-800 p-3 rounded-lg transition-colors border border-slate-800"
+                      onClick={() => navigate(`/tenant/${tenantId}/drilldown?region=${item.region}`)}
+                    >
+                      <div className="flex justify-between mb-2">
+                        <span className="text-white font-medium">{item.region}</span>
+                        <span className="text-cyan-400 font-mono">{item.sales.toLocaleString()}</span>
+                      </div>
+                      <div className="h-2 bg-slate-700 rounded-full overflow-hidden">
+                        <div 
+                          className="h-full bg-gradient-to-r from-cyan-600 to-cyan-400 rounded-full"
+                          style={{ width: `${(item.sales / data.regional_sales[0].sales) * 100}%` }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="py-8 text-center text-slate-500">
+                  No regional data available
+                </div>
+              )}
+            </CardContent>
+          </Card>
 
           {/* Category/Brand Sales */}
           <Card className="bg-slate-900 border-slate-800">
