@@ -5,45 +5,41 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '../components/ui/dropdown-menu';
 import { Avatar, AvatarFallback } from '../components/ui/avatar';
 import { 
-  TrendingUp, Building2, LayoutDashboard, MousePointerClick, Upload, 
-  LineChart, FileText, History, Settings, LogOut, ChevronDown, Menu, X, Globe
+  LayoutDashboard, Upload, LineChart, MousePointerClick, Boxes, TestTube,
+  FileText, Globe, History, Settings, LogOut, ChevronDown, Menu, X, Building2
 } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { useI18n, languageNames } from '../lib/i18n';
 
+// Sidebar navigation items in correct order
 const navItems = [
-  { path: 'overview', label: 'overview', icon: LayoutDashboard },
-  { path: 'drilldown', label: 'drilldown', icon: MousePointerClick },
-  { path: 'upload', label: 'upload', icon: Upload },
-  { path: 'forecasting', label: 'forecasting', icon: LineChart },
-  { path: 'reports', label: 'reports', icon: FileText },
-  { path: 'activity', label: 'activity', icon: History },
-  { path: 'settings', label: 'settings', icon: Settings },
+  { path: 'overview', label: 'Overview', icon: LayoutDashboard },
+  { path: 'upload', label: 'Data Upload', icon: Upload },
+  { path: 'training', label: 'Training & Forecasting', icon: LineChart },
+  { path: 'drilldown', label: 'Drill-down Analytics', icon: MousePointerClick },
+  { path: 'combo-engine', label: 'Combo Engine', icon: Boxes },
+  { path: 'kpi-testing', label: 'KPI & A/B Testing', icon: TestTube },
+  { path: 'reports', label: 'Reports', icon: FileText },
+  { path: 'federated', label: 'Federated Hub', icon: Globe },
+  { path: 'activity', label: 'Activity Log', icon: History },
+  { path: 'settings', label: 'Settings', icon: Settings },
 ];
 
 export default function TenantDashboard() {
   const { tenantId } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
-  const { user, tenants, currentTenant, selectTenant, logout } = useAuth();
+  const { user, tenant, logout } = useAuth();
   const { t, language, setLanguage, languages } = useI18n();
   const [sidebarOpen, setSidebarOpen] = useState(true);
 
+  // Verify tenant access
   useEffect(() => {
-    // Set current tenant if not set
-    if (!currentTenant && tenants.length > 0) {
-      const tenant = tenants.find(t => t.id === tenantId);
-      if (tenant) selectTenant(tenant);
+    if (tenant && tenant.id !== tenantId) {
+      // User trying to access different tenant - redirect to their own
+      navigate(`/tenant/${tenant.id}/overview`);
     }
-  }, [tenantId, tenants, currentTenant, selectTenant]);
-
-  const handleTenantChange = (newTenantId) => {
-    const tenant = tenants.find(t => t.id === newTenantId);
-    if (tenant) {
-      selectTenant(tenant);
-      navigate(`/tenant/${newTenantId}/overview`);
-    }
-  };
+  }, [tenant, tenantId, navigate]);
 
   const handleLogout = () => {
     logout();
@@ -53,37 +49,33 @@ export default function TenantDashboard() {
   const currentPath = location.pathname.split('/').pop();
 
   return (
-    <div className="min-h-screen bg-neutral-950 flex" data-testid="tenant-dashboard">
+    <div className="min-h-screen bg-slate-950 flex" data-testid="tenant-dashboard">
       {/* Sidebar */}
-      <aside className={`${sidebarOpen ? 'w-64' : 'w-16'} bg-neutral-950 border-r border-white/5 h-screen flex flex-col fixed left-0 top-0 z-40 transition-all duration-300`}>
+      <aside className={`${sidebarOpen ? 'w-64' : 'w-16'} bg-slate-950 border-r border-slate-800 h-screen flex flex-col fixed left-0 top-0 z-40 transition-all duration-300`}>
         {/* Logo */}
-        <div className="h-16 flex items-center px-4 border-b border-white/5">
-          <div className="w-10 h-10 bg-sky-600 rounded-sm flex items-center justify-center flex-shrink-0">
-            <TrendingUp className="w-6 h-6" />
-          </div>
+        <div className="h-16 flex items-center px-4 border-b border-slate-800">
+          <img 
+            src="https://customer-assets.emergentagent.com/job_1e517678-33c0-4eb3-8a3b-3ca4dfedcd5f/artifacts/q7a98jzc_WhatsApp%20Image%202026-02-26%20at%2010.11.02.jpeg" 
+            alt="B2B Intellica" 
+            className="w-10 h-10 rounded-lg object-contain bg-white p-1 flex-shrink-0"
+          />
           {sidebarOpen && (
-            <span className="ml-3 font-heading text-lg font-bold tracking-tight uppercase text-white">
+            <span className="ml-3 font-bold text-lg text-white">
               B2B Intellica
             </span>
           )}
         </div>
 
-        {/* Tenant Selector */}
-        {sidebarOpen && (
-          <div className="p-4 border-b border-white/5">
-            <Select value={tenantId} onValueChange={handleTenantChange}>
-              <SelectTrigger className="bg-neutral-900 border-white/10 text-white" data-testid="tenant-selector">
-                <Building2 className="w-4 h-4 mr-2 text-sky-500" />
-                <SelectValue placeholder="Select company" />
-              </SelectTrigger>
-              <SelectContent className="bg-neutral-900 border-white/10">
-                {tenants.map(tenant => (
-                  <SelectItem key={tenant.id} value={tenant.id} className="text-white hover:bg-white/10">
-                    {tenant.company_name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+        {/* Company Info */}
+        {sidebarOpen && tenant && (
+          <div className="p-4 border-b border-slate-800">
+            <div className="flex items-center gap-3 p-3 bg-slate-900 rounded-lg">
+              <Building2 className="w-5 h-5 text-cyan-500 flex-shrink-0" />
+              <div className="truncate">
+                <p className="text-white text-sm font-medium truncate">{tenant.company_name}</p>
+                <p className="text-slate-500 text-xs font-mono">{tenant.registration_no}</p>
+              </div>
+            </div>
           </div>
         )}
 
@@ -95,11 +87,15 @@ export default function TenantDashboard() {
               <Link
                 key={item.path}
                 to={`/tenant/${tenantId}/${item.path}`}
-                className={`sidebar-nav-item mx-2 my-1 ${isActive ? 'active' : ''}`}
+                className={`flex items-center gap-3 mx-2 my-1 px-3 py-2.5 rounded-lg transition-colors ${
+                  isActive 
+                    ? 'bg-cyan-600 text-white' 
+                    : 'text-slate-400 hover:text-white hover:bg-slate-800'
+                }`}
                 data-testid={`nav-${item.path}`}
               >
                 <item.icon className="w-5 h-5 flex-shrink-0" />
-                {sidebarOpen && <span>{t(item.label)}</span>}
+                {sidebarOpen && <span className="text-sm">{item.label}</span>}
               </Link>
             );
           })}
@@ -108,7 +104,7 @@ export default function TenantDashboard() {
         {/* Toggle */}
         <button
           onClick={() => setSidebarOpen(!sidebarOpen)}
-          className="h-12 flex items-center justify-center border-t border-white/5 text-neutral-400 hover:text-white transition-colors"
+          className="h-12 flex items-center justify-center border-t border-slate-800 text-slate-400 hover:text-white transition-colors"
         >
           {sidebarOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
         </button>
@@ -117,23 +113,23 @@ export default function TenantDashboard() {
       {/* Main Content */}
       <div className={`flex-1 ${sidebarOpen ? 'ml-64' : 'ml-16'} transition-all duration-300`}>
         {/* Top Bar */}
-        <header className="h-16 bg-neutral-950/80 backdrop-blur-md border-b border-white/5 flex items-center px-6 justify-between sticky top-0 z-30">
+        <header className="h-16 bg-slate-950/80 backdrop-blur-md border-b border-slate-800 flex items-center px-6 justify-between sticky top-0 z-30">
           <div className="flex items-center gap-4">
-            <h1 className="font-heading text-lg font-bold text-white uppercase tracking-wider">
-              {currentTenant?.company_name || 'Dashboard'}
+            <h1 className="text-lg font-semibold text-white">
+              {navItems.find(item => item.path === currentPath)?.label || 'Dashboard'}
             </h1>
           </div>
 
           <div className="flex items-center gap-4">
             {/* Language Switcher */}
             <Select value={language} onValueChange={setLanguage}>
-              <SelectTrigger className="w-32 bg-neutral-900 border-white/10 text-white" data-testid="language-selector">
+              <SelectTrigger className="w-32 bg-slate-900 border-slate-700 text-white" data-testid="language-selector">
                 <Globe className="w-4 h-4 mr-2" />
                 <SelectValue />
               </SelectTrigger>
-              <SelectContent className="bg-neutral-900 border-white/10">
+              <SelectContent className="bg-slate-900 border-slate-700">
                 {languages.map(lang => (
-                  <SelectItem key={lang} value={lang} className="text-white hover:bg-white/10">
+                  <SelectItem key={lang} value={lang} className="text-white hover:bg-slate-800">
                     {languageNames[lang]}
                   </SelectItem>
                 ))}
@@ -143,27 +139,27 @@ export default function TenantDashboard() {
             {/* User Menu */}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" className="flex items-center gap-2 text-neutral-400 hover:text-white">
+                <Button variant="ghost" className="flex items-center gap-2 text-slate-400 hover:text-white">
                   <Avatar className="w-8 h-8">
-                    <AvatarFallback className="bg-sky-600 text-white text-sm">
+                    <AvatarFallback className="bg-cyan-600 text-white text-sm">
                       {user?.name?.charAt(0) || 'U'}
                     </AvatarFallback>
                   </Avatar>
-                  <span className="hidden md:inline">{user?.name}</span>
+                  <span className="hidden md:inline text-white">{user?.name}</span>
                   <ChevronDown className="w-4 h-4" />
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent className="bg-neutral-900 border-white/10" align="end">
-                <DropdownMenuItem className="text-white" onClick={() => navigate('/dashboard')}>
+              <DropdownMenuContent className="bg-slate-900 border-slate-700" align="end">
+                <DropdownMenuItem className="text-white hover:bg-slate-800" onClick={() => navigate('/network-hub')}>
                   <LayoutDashboard className="w-4 h-4 mr-2" />
-                  Common Dashboard
+                  Network Hub
                 </DropdownMenuItem>
-                <DropdownMenuItem className="text-white" onClick={() => navigate('/select-tenant')}>
-                  <Building2 className="w-4 h-4 mr-2" />
-                  Switch Workspace
+                <DropdownMenuItem className="text-white hover:bg-slate-800" onClick={() => navigate('/common-hub')}>
+                  <Globe className="w-4 h-4 mr-2" />
+                  Common Hub
                 </DropdownMenuItem>
-                <DropdownMenuSeparator className="bg-white/10" />
-                <DropdownMenuItem className="text-red-400" onClick={handleLogout} data-testid="user-logout-btn">
+                <DropdownMenuSeparator className="bg-slate-700" />
+                <DropdownMenuItem className="text-red-400 hover:bg-slate-800" onClick={handleLogout} data-testid="logout-btn">
                   <LogOut className="w-4 h-4 mr-2" />
                   Logout
                 </DropdownMenuItem>
