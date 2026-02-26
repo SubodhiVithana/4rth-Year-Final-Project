@@ -148,10 +148,35 @@ export default function AuthPortal() {
 
     setSignupLoading(true);
     try {
-      const response = await axios.post(`${API}/auth/signup`, signupData);
-      setSignupResult(response.data);
+      // Call the PDF download endpoint directly - it creates the user and returns PDF
+      const response = await axios.post(`${API}/auth/signup/download-credentials`, signupData, {
+        responseType: 'blob'
+      });
+      
+      // Get registration number from response headers or filename
+      const contentDisposition = response.headers['content-disposition'];
+      const filenameMatch = contentDisposition?.match(/filename=(.+\.pdf)/);
+      const filename = filenameMatch ? filenameMatch[1] : 'B2B_Intellica_Credentials.pdf';
+      
+      // Create download link for PDF
+      const blob = new Blob([response.data], { type: 'application/pdf' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      
+      toast.success('Workspace created! PDF credentials downloaded.');
+      
+      // Show success message and redirect to login
       setShowSignupSuccess(true);
-      toast.success('Workspace created successfully!');
+      setSignupResult({ 
+        pdfDownloaded: true,
+        message: 'Your credentials PDF has been downloaded. Please save it securely and use it to log in.'
+      });
     } catch (error) {
       toast.error(error.response?.data?.detail || 'Signup failed');
     } finally {
@@ -746,48 +771,92 @@ B2B Intellica - Privacy-Preserving BI Platform`;
           
           {signupResult && (
             <div className="space-y-4">
-              <div className="p-4 bg-emerald-950/30 border border-emerald-500/30 rounded-lg">
-                <p className="text-emerald-300 text-sm">Your company workspace is ready. Download your private key now!</p>
-              </div>
+              {signupResult.pdfDownloaded ? (
+                <>
+                  <div className="p-4 bg-emerald-950/30 border border-emerald-500/30 rounded-lg">
+                    <div className="flex items-center gap-2 mb-2">
+                      <Download className="w-5 h-5 text-emerald-500" />
+                      <p className="text-emerald-300 font-semibold">PDF Credentials Downloaded!</p>
+                    </div>
+                    <p className="text-slate-400 text-sm">{signupResult.message}</p>
+                  </div>
 
-              <div className="p-4 bg-slate-800 rounded-lg space-y-3">
-                <div>
-                  <p className="text-slate-400 text-xs uppercase">Registration Number (Auto-Generated)</p>
-                  <p className="text-cyan-400 font-mono text-lg">{signupResult.tenant.registration_no}</p>
-                  <p className="text-slate-500 text-xs">This is permanent and cannot be changed</p>
-                </div>
-                <div>
-                  <p className="text-slate-400 text-xs uppercase">Company</p>
-                  <p className="text-white">{signupResult.tenant.company_name}</p>
-                </div>
-              </div>
+                  <Alert className="bg-amber-950/30 border-amber-500/30">
+                    <AlertCircle className="h-4 w-4 text-amber-500" />
+                    <AlertDescription className="text-amber-200 text-sm">
+                      <strong>Important:</strong> Your PDF contains your private key and registration number. 
+                      Keep it secure - we cannot recover your private key if lost!
+                    </AlertDescription>
+                  </Alert>
 
-              <Alert className="bg-red-950/30 border-red-500/30">
-                <AlertCircle className="h-4 w-4 text-red-500" />
-                <AlertDescription className="text-red-200 text-sm">
-                  This private key will NOT be shown again. Download it now!
-                </AlertDescription>
-              </Alert>
+                  <div className="p-4 bg-slate-800 rounded-lg">
+                    <p className="text-slate-300 text-sm mb-2">To log in:</p>
+                    <ol className="text-slate-400 text-sm list-decimal list-inside space-y-1">
+                      <li>Open the downloaded PDF</li>
+                      <li>Note your Registration Number and Private Key</li>
+                      <li>Go to the Login tab</li>
+                      <li>Enter your email and search for your registration number</li>
+                      <li>Click "Prove Identity" and enter your private key</li>
+                    </ol>
+                  </div>
 
-              <Button 
-                onClick={() => downloadPrivateKey(signupResult.private_key, signupResult.tenant.registration_no, signupResult.user.email)}
-                className="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-semibold py-5"
-                data-testid="download-key-btn"
-              >
-                <Download className="mr-2 h-4 w-4" />
-                Download Private Key
-              </Button>
+                  <Button 
+                    onClick={() => {
+                      setShowSignupSuccess(false);
+                      setSignupResult(null);
+                      setSignupData({ company_name: '', industry: '', region: '', admin_name: '', admin_email: '' });
+                    }}
+                    className="w-full bg-cyan-600 hover:bg-cyan-500 text-white font-semibold py-5"
+                  >
+                    Continue to Login
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <div className="p-4 bg-emerald-950/30 border border-emerald-500/30 rounded-lg">
+                    <p className="text-emerald-300 text-sm">Your company workspace is ready. Download your private key now!</p>
+                  </div>
 
-              <Button 
-                variant="outline"
-                onClick={() => {
-                  setShowSignupSuccess(false);
-                  setSignupResult(null);
-                }}
-                className="w-full border-slate-700 text-slate-300"
-              >
-                Continue to Login
-              </Button>
+                  <div className="p-4 bg-slate-800 rounded-lg space-y-3">
+                    <div>
+                      <p className="text-slate-400 text-xs uppercase">Registration Number (Auto-Generated)</p>
+                      <p className="text-cyan-400 font-mono text-lg">{signupResult.tenant?.registration_no}</p>
+                      <p className="text-slate-500 text-xs">This is permanent and cannot be changed</p>
+                    </div>
+                    <div>
+                      <p className="text-slate-400 text-xs uppercase">Company</p>
+                      <p className="text-white">{signupResult.tenant?.company_name}</p>
+                    </div>
+                  </div>
+
+                  <Alert className="bg-red-950/30 border-red-500/30">
+                    <AlertCircle className="h-4 w-4 text-red-500" />
+                    <AlertDescription className="text-red-200 text-sm">
+                      This private key will NOT be shown again. Download it now!
+                    </AlertDescription>
+                  </Alert>
+
+                  <Button 
+                    onClick={() => downloadPrivateKey(signupResult.private_key, signupResult.tenant?.registration_no, signupResult.user?.email)}
+                    className="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-semibold py-5"
+                    data-testid="download-key-btn"
+                  >
+                    <Download className="mr-2 h-4 w-4" />
+                    Download Private Key
+                  </Button>
+
+                  <Button 
+                    variant="outline"
+                    onClick={() => {
+                      setShowSignupSuccess(false);
+                      setSignupResult(null);
+                    }}
+                    className="w-full border-slate-700 text-slate-300"
+                  >
+                    Continue to Login
+                  </Button>
+                </>
+              )}
             </div>
           )}
         </DialogContent>
