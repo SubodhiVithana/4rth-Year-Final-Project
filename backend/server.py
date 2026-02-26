@@ -779,7 +779,7 @@ async def get_industry_trends(user: dict = Depends(get_current_user)):
     }
 
 @api_router.get("/common/global-forecast")
-async def get_global_forecast(user: dict = Depends(get_current_user)):
+async def get_common_global_forecast(user: dict = Depends(get_current_user)):
     """Get global federated model forecast"""
     global_model = await db.global_model.find_one({}, {"_id": 0})
     if not global_model:
