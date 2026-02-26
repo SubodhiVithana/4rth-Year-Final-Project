@@ -1,15 +1,10 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import axios from 'axios';
-import ReactECharts from 'echarts-for-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
-import { Badge } from '../../components/ui/badge';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs';
-import { DateRangePicker } from '../../components/DateRangePicker';
-import { RegionMap } from '../../components/RegionMap';
-import { GeoMapSriLanka } from '../../components/GeoMapSriLanka';
+import { Button } from '../../components/ui/button';
 import { 
-  TrendingUp, TrendingDown, DollarSign, MapPin, Package, Target, Info, Calendar, Map, LayoutGrid
+  TrendingUp, MapPin, Package, Target, Database, BarChart3, Upload, LineChart
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useI18n } from '../../lib/i18n';
@@ -22,16 +17,12 @@ export default function Overview() {
   const { t } = useI18n();
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState(null);
-  const [dateRange, setDateRange] = useState({
-    from: new Date(new Date().getFullYear(), 0, 1),
-    to: new Date()
-  });
 
   useEffect(() => {
-    fetchOverviewData();
+    fetchOverview();
   }, [tenantId]);
 
-  const fetchOverviewData = async () => {
+  const fetchOverview = async () => {
     try {
       const response = await axios.get(`${API}/tenant/${tenantId}/overview`);
       setData(response.data);
@@ -42,277 +33,291 @@ export default function Overview() {
     }
   };
 
-  const handleDateRangeChange = (newRange) => {
-    setDateRange(newRange);
-    // In production, would refetch data with date filter
-    toast.success(`Date range updated: ${newRange.from?.toLocaleDateString()} - ${newRange.to?.toLocaleDateString()}`);
-  };
-
-  const handleChartClick = (params, chartType) => {
-    const filters = {};
-    if (chartType === 'region' && params.name) {
-      filters.region = params.name;
-    } else if (chartType === 'category' && params.name) {
-      filters.category = params.name;
-    } else if (chartType === 'monthly' && params.name) {
-      filters.month = params.name;
-    }
-    
-    const queryString = new URLSearchParams(filters).toString();
-    navigate(`/tenant/${tenantId}/drilldown${queryString ? `?${queryString}` : ''}`);
-  };
-
-  const handleRegionClick = (region) => {
-    navigate(`/tenant/${tenantId}/drilldown?region=${region.name}`);
-  };
-
-  // KPI Cards
-  const kpis = data?.kpis ? [
-    { 
-      label: t('totalSales'), 
-      value: `LKR ${(data.kpis.total_sales / 1000000).toFixed(1)}M`,
-      icon: DollarSign,
-      color: 'text-sky-500',
-      bgColor: 'bg-sky-500/10'
-    },
-    { 
-      label: t('growth'), 
-      value: `${data.kpis.growth > 0 ? '+' : ''}${data.kpis.growth}%`,
-      icon: data.kpis.growth > 0 ? TrendingUp : TrendingDown,
-      color: data.kpis.growth > 0 ? 'text-emerald-500' : 'text-red-500',
-      bgColor: data.kpis.growth > 0 ? 'bg-emerald-500/10' : 'bg-red-500/10'
-    },
-    { 
-      label: t('topRegion'), 
-      value: data.kpis.top_region,
-      icon: MapPin,
-      color: 'text-orange-500',
-      bgColor: 'bg-orange-500/10'
-    },
-    { 
-      label: t('topProduct'), 
-      value: data.kpis.top_product,
-      icon: Package,
-      color: 'text-purple-500',
-      bgColor: 'bg-purple-500/10'
-    },
-    { 
-      label: t('forecastAccuracy'), 
-      value: `${data.kpis.forecast_accuracy}%`,
-      icon: Target,
-      color: 'text-emerald-500',
-      bgColor: 'bg-emerald-500/10'
-    },
-  ] : [];
-
-  // Chart Options
-  const monthlySalesOption = {
-    backgroundColor: 'transparent',
-    tooltip: {
-      trigger: 'axis',
-      backgroundColor: 'rgba(23, 23, 23, 0.95)',
-      borderColor: 'rgba(255, 255, 255, 0.1)',
-      textStyle: { color: '#fff' }
-    },
-    grid: { top: 30, right: 20, bottom: 30, left: 60 },
-    xAxis: {
-      type: 'category',
-      data: data?.monthly_sales?.map(m => m.month) || [],
-      axisLine: { lineStyle: { color: '#404040' } },
-      axisLabel: { color: '#a1a1aa' },
-      triggerEvent: true
-    },
-    yAxis: {
-      type: 'value',
-      axisLine: { lineStyle: { color: '#404040' } },
-      axisLabel: { color: '#a1a1aa', formatter: val => `${(val / 1000).toFixed(0)}K` },
-      splitLine: { lineStyle: { color: '#262626' } }
-    },
-    series: [{
-      data: data?.monthly_sales?.map(m => m.sales) || [],
-      type: 'line',
-      smooth: true,
-      lineStyle: { color: '#0ea5e9', width: 3 },
-      areaStyle: {
-        color: {
-          type: 'linear',
-          x: 0, y: 0, x2: 0, y2: 1,
-          colorStops: [
-            { offset: 0, color: 'rgba(14, 165, 233, 0.3)' },
-            { offset: 1, color: 'rgba(14, 165, 233, 0)' }
-          ]
-        }
-      },
-      itemStyle: { color: '#0ea5e9' }
-    }]
-  };
-
-  const categorySalesOption = {
-    backgroundColor: 'transparent',
-    tooltip: {
-      trigger: 'axis',
-      backgroundColor: 'rgba(23, 23, 23, 0.95)',
-      borderColor: 'rgba(255, 255, 255, 0.1)',
-      textStyle: { color: '#fff' },
-      axisPointer: { type: 'shadow' }
-    },
-    grid: { top: 20, right: 20, bottom: 40, left: 100 },
-    xAxis: {
-      type: 'value',
-      axisLine: { lineStyle: { color: '#404040' } },
-      axisLabel: { color: '#a1a1aa', formatter: val => `${(val / 1000).toFixed(0)}K` },
-      splitLine: { lineStyle: { color: '#262626' } }
-    },
-    yAxis: {
-      type: 'category',
-      data: data?.category_sales?.map(c => c.category) || [],
-      axisLine: { lineStyle: { color: '#404040' } },
-      axisLabel: { color: '#a1a1aa' },
-      triggerEvent: true
-    },
-    series: [{
-      data: data?.category_sales?.map((c, i) => ({
-        value: c.sales,
-        itemStyle: { color: ['#0ea5e9', '#f97316', '#22c55e', '#a855f7'][i % 4] }
-      })) || [],
-      type: 'bar',
-      barWidth: '60%',
-      itemStyle: { borderRadius: [0, 4, 4, 0] }
-    }]
-  };
-
   if (loading) {
     return (
       <div className="flex items-center justify-center h-64">
-        <div className="spinner" />
+        <div className="text-white">Loading...</div>
       </div>
     );
   }
 
+  const kpis = data?.kpis || {};
+  const hasData = kpis.records_count > 0;
+
   return (
     <div className="space-y-6" data-testid="overview-page">
-      {/* Header with Date Range Picker */}
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+      {/* Header */}
+      <div className="flex items-center justify-between">
         <div>
-          <h1 className="font-heading text-3xl font-bold tracking-tight text-white uppercase">
-            {t('overview')}
-          </h1>
-          <div className="flex items-center gap-2 mt-2">
-            <Info className="w-4 h-4 text-sky-500" />
-            <p className="text-neutral-400 text-sm">{t('clickToDrilldown')}</p>
-          </div>
+          <h1 className="text-3xl font-bold text-white">{t('overview')}</h1>
+          <p className="text-slate-400 mt-1">
+            {hasData ? `${kpis.records_count.toLocaleString()} records loaded` : 'Upload data to get started'}
+          </p>
         </div>
-        
-        {/* Date Range Picker */}
-        <div className="flex items-center gap-3">
-          <Calendar className="w-4 h-4 text-neutral-500" />
-          <DateRangePicker 
-            dateRange={dateRange} 
-            onDateRangeChange={handleDateRangeChange} 
-          />
+        <div className="flex gap-3">
+          <Button 
+            variant="outline" 
+            className="border-slate-700 text-white"
+            onClick={() => navigate(`/tenant/${tenantId}/upload`)}
+          >
+            <Upload className="w-4 h-4 mr-2" />
+            Upload Data
+          </Button>
+          <Button 
+            className="bg-cyan-600 hover:bg-cyan-500"
+            onClick={() => navigate(`/tenant/${tenantId}/training`)}
+            disabled={!hasData}
+          >
+            <LineChart className="w-4 h-4 mr-2" />
+            Run Forecast
+          </Button>
         </div>
       </div>
+
+      {/* No Data Message */}
+      {!hasData && (
+        <Card className="bg-amber-950/30 border-amber-500/30">
+          <CardContent className="p-6 text-center">
+            <Database className="w-16 h-16 text-amber-500 mx-auto mb-4" />
+            <h3 className="text-xl font-semibold text-white mb-2">No Data Yet</h3>
+            <p className="text-slate-400 mb-4">
+              Upload your sales data to see KPIs, charts, and run ML models.
+            </p>
+            <Button 
+              onClick={() => navigate(`/tenant/${tenantId}/upload`)}
+              className="bg-amber-600 hover:bg-amber-500"
+            >
+              <Upload className="w-4 h-4 mr-2" />
+              Upload Sales Data
+            </Button>
+          </CardContent>
+        </Card>
+      )}
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-        {kpis.map((kpi, index) => (
-          <Card key={index} className="kpi-card" data-testid={`kpi-${index}`}>
-            <CardContent className="p-4">
-              <div className={`w-10 h-10 rounded-sm ${kpi.bgColor} flex items-center justify-center mb-3`}>
-                <kpi.icon className={`w-5 h-5 ${kpi.color}`} />
-              </div>
-              <p className="text-neutral-400 text-xs uppercase tracking-wider">{kpi.label}</p>
-              <p className={`text-xl font-bold ${kpi.color} mt-1`}>{kpi.value}</p>
+      {hasData && (
+        <>
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
+            <Card className="bg-slate-900 border-slate-800">
+              <CardContent className="p-4">
+                <div className="flex items-center gap-2 text-slate-400 text-sm mb-2">
+                  <TrendingUp className="w-4 h-4" />
+                  {t('totalSales')}
+                </div>
+                <p className="text-2xl font-bold text-white">
+                  {kpis.total_sales?.toLocaleString() || 0}
+                </p>
+                <p className="text-xs text-slate-500">Net Sales Qty</p>
+              </CardContent>
+            </Card>
+
+            <Card className="bg-slate-900 border-slate-800">
+              <CardContent className="p-4">
+                <div className="flex items-center gap-2 text-slate-400 text-sm mb-2">
+                  <BarChart3 className="w-4 h-4" />
+                  {t('growth')}
+                </div>
+                <p className={`text-2xl font-bold ${kpis.growth >= 0 ? 'text-emerald-500' : 'text-red-500'}`}>
+                  {kpis.growth >= 0 ? '+' : ''}{kpis.growth}%
+                </p>
+                <p className="text-xs text-slate-500">vs previous</p>
+              </CardContent>
+            </Card>
+
+            <Card className="bg-slate-900 border-slate-800">
+              <CardContent className="p-4">
+                <div className="flex items-center gap-2 text-slate-400 text-sm mb-2">
+                  <MapPin className="w-4 h-4" />
+                  {t('topRegion')}
+                </div>
+                <p className="text-xl font-bold text-white truncate">
+                  {kpis.top_region || 'N/A'}
+                </p>
+                <p className="text-xs text-slate-500">Best performer</p>
+              </CardContent>
+            </Card>
+
+            <Card className="bg-slate-900 border-slate-800">
+              <CardContent className="p-4">
+                <div className="flex items-center gap-2 text-slate-400 text-sm mb-2">
+                  <Package className="w-4 h-4" />
+                  {t('topProduct')}
+                </div>
+                <p className="text-xl font-bold text-white truncate">
+                  {kpis.top_product || 'N/A'}
+                </p>
+                <p className="text-xs text-slate-500">Top brand</p>
+              </CardContent>
+            </Card>
+
+            <Card className="bg-slate-900 border-slate-800">
+              <CardContent className="p-4">
+                <div className="flex items-center gap-2 text-slate-400 text-sm mb-2">
+                  <Target className="w-4 h-4" />
+                  {t('forecastAccuracy')}
+                </div>
+                <p className="text-2xl font-bold text-emerald-500">
+                  {kpis.forecast_accuracy}%
+                </p>
+                <p className="text-xs text-slate-500">Model accuracy</p>
+              </CardContent>
+            </Card>
+
+            <Card className="bg-slate-900 border-slate-800">
+              <CardContent className="p-4">
+                <div className="flex items-center gap-2 text-slate-400 text-sm mb-2">
+                  <Database className="w-4 h-4" />
+                  Data Quality
+                </div>
+                <p className={`text-2xl font-bold ${kpis.data_quality_score >= 80 ? 'text-emerald-500' : kpis.data_quality_score >= 60 ? 'text-amber-500' : 'text-red-500'}`}>
+                  {kpis.data_quality_score}%
+                </p>
+                <p className="text-xs text-slate-500">Quality score</p>
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Charts Row */}
+          <div className="grid lg:grid-cols-2 gap-6">
+            {/* Monthly Sales */}
+            <Card className="bg-slate-900 border-slate-800">
+              <CardHeader>
+                <CardTitle className="text-white">Monthly Sales Trend</CardTitle>
+                <CardDescription>Net sales quantity by month</CardDescription>
+              </CardHeader>
+              <CardContent>
+                {data?.monthly_sales?.length > 0 ? (
+                  <div className="h-64 flex items-end gap-2">
+                    {data.monthly_sales.slice(-12).map((item, i) => (
+                      <div key={i} className="flex-1 flex flex-col items-center">
+                        <div 
+                          className="w-full bg-cyan-600 rounded-t"
+                          style={{ 
+                            height: `${Math.max(20, (item.sales / Math.max(...data.monthly_sales.map(s => s.sales))) * 200)}px` 
+                          }}
+                        />
+                        <p className="text-xs text-slate-500 mt-2 rotate-45 origin-left">
+                          {item.month}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="h-64 flex items-center justify-center text-slate-500">
+                    No monthly data available
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+
+            {/* Regional Sales */}
+            <Card className="bg-slate-900 border-slate-800">
+              <CardHeader>
+                <CardTitle className="text-white">Sales by Region</CardTitle>
+                <CardDescription>Click region to drill down</CardDescription>
+              </CardHeader>
+              <CardContent>
+                {data?.regional_sales?.length > 0 ? (
+                  <div className="space-y-3">
+                    {data.regional_sales.slice(0, 8).map((item, i) => (
+                      <div 
+                        key={i} 
+                        className="cursor-pointer hover:bg-slate-800 p-2 rounded-lg transition-colors"
+                        onClick={() => navigate(`/tenant/${tenantId}/drilldown?region=${item.region}`)}
+                      >
+                        <div className="flex justify-between mb-1">
+                          <span className="text-white text-sm">{item.region}</span>
+                          <span className="text-slate-400 text-sm">{item.sales.toLocaleString()}</span>
+                        </div>
+                        <div className="h-2 bg-slate-700 rounded-full overflow-hidden">
+                          <div 
+                            className="h-full bg-cyan-600 rounded-full"
+                            style={{ width: `${(item.sales / data.regional_sales[0].sales) * 100}%` }}
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="h-64 flex items-center justify-center text-slate-500">
+                    No regional data available
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Category/Brand Sales */}
+          <Card className="bg-slate-900 border-slate-800">
+            <CardHeader>
+              <CardTitle className="text-white">Sales by Brand</CardTitle>
+              <CardDescription>Top 10 brands by net sales quantity</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {data?.category_sales?.length > 0 ? (
+                <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+                  {data.category_sales.map((item, i) => (
+                    <div 
+                      key={i}
+                      className="p-4 bg-slate-800 rounded-lg cursor-pointer hover:bg-slate-700 transition-colors"
+                      onClick={() => navigate(`/tenant/${tenantId}/drilldown?brand=${item.category}`)}
+                    >
+                      <p className="text-white font-medium truncate">{item.category}</p>
+                      <p className="text-2xl font-bold text-cyan-500">{item.sales.toLocaleString()}</p>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="py-8 text-center text-slate-500">
+                  No brand data available
+                </div>
+              )}
             </CardContent>
           </Card>
-        ))}
-      </div>
 
-      {/* Charts Grid */}
-      <div className="grid lg:grid-cols-2 gap-6">
-        {/* Monthly Sales */}
-        <Card className="bg-neutral-900/80 border-white/5">
-          <CardHeader>
-            <CardTitle className="font-heading text-lg">Monthly Sales Trend</CardTitle>
-            <CardDescription>Click any point to drill down</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <ReactECharts 
-              option={monthlySalesOption} 
-              style={{ height: 300 }} 
-              onEvents={{ click: (p) => handleChartClick(p, 'monthly') }}
-            />
-          </CardContent>
-        </Card>
+          {/* Quick Actions */}
+          <div className="grid md:grid-cols-3 gap-4">
+            <Card 
+              className="bg-gradient-to-br from-cyan-900/50 to-slate-900 border-cyan-500/30 cursor-pointer hover:border-cyan-400 transition-all"
+              onClick={() => navigate(`/tenant/${tenantId}/training`)}
+            >
+              <CardContent className="p-6 flex items-center gap-4">
+                <LineChart className="w-10 h-10 text-cyan-400" />
+                <div>
+                  <h3 className="text-white font-semibold">Run Forecast</h3>
+                  <p className="text-slate-400 text-sm">Prophet, ARIMA, Exp. Smoothing</p>
+                </div>
+              </CardContent>
+            </Card>
 
-        {/* Interactive Region Map with Toggle */}
-        <Card className="bg-neutral-900/80 border-white/5">
-          <CardHeader>
-            <div className="flex items-center justify-between">
-              <div>
-                <CardTitle className="font-heading text-lg">Regional Performance</CardTitle>
-                <CardDescription>Click any region to view detailed sales</CardDescription>
-              </div>
-              <Tabs defaultValue="geo" className="w-auto">
-                <TabsList className="bg-neutral-800 h-8">
-                  <TabsTrigger value="geo" className="text-xs h-6 data-[state=active]:bg-sky-600">
-                    <Map className="w-3 h-3 mr-1" />
-                    Map
-                  </TabsTrigger>
-                  <TabsTrigger value="cards" className="text-xs h-6 data-[state=active]:bg-sky-600">
-                    <LayoutGrid className="w-3 h-3 mr-1" />
-                    Cards
-                  </TabsTrigger>
-                </TabsList>
-              </Tabs>
-            </div>
-          </CardHeader>
-          <CardContent>
-            <Tabs defaultValue="geo">
-              <TabsContent value="geo" className="mt-0">
-                <GeoMapSriLanka 
-                  tenantId={tenantId}
-                  regionalData={data?.regional_sales}
-                  onRegionClick={handleRegionClick}
-                  height={350}
-                />
-              </TabsContent>
-              <TabsContent value="cards" className="mt-0">
-                <RegionMap 
-                  tenantId={tenantId}
-                  regionalData={data?.regional_sales}
-                  onRegionClick={handleRegionClick}
-                />
-              </TabsContent>
-            </Tabs>
-          </CardContent>
-        </Card>
+            <Card 
+              className="bg-gradient-to-br from-emerald-900/50 to-slate-900 border-emerald-500/30 cursor-pointer hover:border-emerald-400 transition-all"
+              onClick={() => navigate(`/tenant/${tenantId}/combo-engine`)}
+            >
+              <CardContent className="p-6 flex items-center gap-4">
+                <Package className="w-10 h-10 text-emerald-400" />
+                <div>
+                  <h3 className="text-white font-semibold">Find Bundles</h3>
+                  <p className="text-slate-400 text-sm">Apriori & FP-Growth</p>
+                </div>
+              </CardContent>
+            </Card>
 
-        {/* Category Sales */}
-        <Card className="bg-neutral-900/80 border-white/5 lg:col-span-2">
-          <CardHeader>
-            <CardTitle className="font-heading text-lg">Sales by Category</CardTitle>
-            <CardDescription>Click a bar to drill down to detailed transactions</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <ReactECharts 
-              option={categorySalesOption} 
-              style={{ height: 280 }} 
-              onEvents={{ click: (p) => handleChartClick(p, 'category') }}
-            />
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Data Quality Badge */}
-      <div className="flex items-center justify-between">
-        <p className="text-neutral-500 text-sm">
-          Showing data from {dateRange.from?.toLocaleDateString()} to {dateRange.to?.toLocaleDateString()}
-        </p>
-        <Badge variant="outline" className="border-emerald-500/50 text-emerald-400">
-          Data Quality Score: {data?.kpis?.data_quality_score || 85}%
-        </Badge>
-      </div>
+            <Card 
+              className="bg-gradient-to-br from-purple-900/50 to-slate-900 border-purple-500/30 cursor-pointer hover:border-purple-400 transition-all"
+              onClick={() => navigate(`/tenant/${tenantId}/kpi-testing`)}
+            >
+              <CardContent className="p-6 flex items-center gap-4">
+                <Target className="w-10 h-10 text-purple-400" />
+                <div>
+                  <h3 className="text-white font-semibold">A/B Testing</h3>
+                  <p className="text-slate-400 text-sm">T-Test & Cohen's d</p>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+        </>
+      )}
     </div>
   );
 }
