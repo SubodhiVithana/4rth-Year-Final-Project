@@ -1372,6 +1372,49 @@ async def delete_scheduled_report(
     
     return {"message": "Scheduled report deleted"}
 
+@api_router.post("/tenant/{tenant_id}/reports/schedule/{schedule_id}/run")
+async def run_scheduled_report_now(
+    tenant_id: str,
+    schedule_id: str,
+    user: dict = Depends(get_current_user)
+):
+    """Manually run a scheduled report now (for testing)"""
+    await verify_tenant_access(user, tenant_id)
+    
+    schedule = await db.scheduled_reports.find_one({
+        "id": schedule_id,
+        "tenant_id": tenant_id
+    })
+    
+    if not schedule:
+        raise HTTPException(status_code=404, detail="Schedule not found")
+    
+    # Run the report immediately
+    await run_scheduled_report(
+        schedule_id, 
+        tenant_id, 
+        schedule.get('report_type', 'summary'), 
+        schedule.get('format', 'pdf')
+    )
+    
+    return {"message": "Scheduled report executed", "schedule_id": schedule_id}
+
+@api_router.get("/tenant/{tenant_id}/reports/schedule/{schedule_id}/runs")
+async def get_scheduled_report_runs(
+    tenant_id: str,
+    schedule_id: str,
+    user: dict = Depends(get_current_user)
+):
+    """Get run history for a scheduled report"""
+    await verify_tenant_access(user, tenant_id)
+    
+    runs = await db.scheduled_report_runs.find(
+        {"schedule_id": schedule_id, "tenant_id": tenant_id},
+        {"_id": 0}
+    ).sort("generated_at", -1).to_list(50)
+    
+    return {"runs": runs}
+
 # ============== ACTIVITY LOG ==============
 
 @api_router.get("/tenant/{tenant_id}/activity")
