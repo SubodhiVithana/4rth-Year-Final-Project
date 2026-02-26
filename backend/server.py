@@ -2045,21 +2045,6 @@ async def list_experiments(tenant_id: str, user: dict = Depends(get_current_user
     
     return {"experiments": experiments}
 
-@api_router.get("/tenant/{tenant_id}/experiments/{experiment_id}")
-async def get_experiment(tenant_id: str, experiment_id: str, user: dict = Depends(get_current_user)):
-    """Get experiment details with all runs"""
-    await verify_tenant_access(user, tenant_id)
-    
-    experiment = await db.experiments.find_one(
-        {"id": experiment_id, "tenant_id": tenant_id},
-        {"_id": 0}
-    )
-    
-    if not experiment:
-        raise HTTPException(status_code=404, detail="Experiment not found")
-    
-    return experiment
-
 @api_router.get("/tenant/{tenant_id}/experiments/compare")
 async def compare_experiments(
     tenant_id: str,
@@ -2146,6 +2131,21 @@ async def export_experiments(
         media_type="text/csv",
         headers={"Content-Disposition": "attachment; filename=experiments_export.csv"}
     )
+
+@api_router.get("/tenant/{tenant_id}/experiments/{experiment_id}")
+async def get_experiment(tenant_id: str, experiment_id: str, user: dict = Depends(get_current_user)):
+    """Get experiment details with all runs"""
+    await verify_tenant_access(user, tenant_id)
+    
+    experiment = await db.experiments.find_one(
+        {"id": experiment_id, "tenant_id": tenant_id},
+        {"_id": 0}
+    )
+    
+    if not experiment:
+        raise HTTPException(status_code=404, detail="Experiment not found")
+    
+    return experiment
 
 
 # ============== ADDITIONAL ML MODELS ==============
