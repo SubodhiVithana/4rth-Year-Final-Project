@@ -144,7 +144,7 @@ async def send_email(to_email: str, subject: str, html_content: str) -> dict:
         return smtp_result
     
     # Final fallback to console logging
-    logger.info(f"📧 EMAIL (CONSOLE FALLBACK)")
+    logger.info("📧 EMAIL (CONSOLE FALLBACK)")
     logger.info(f"   To: {to_email}")
     logger.info(f"   Subject: {subject}")
     logger.info(f"   Content: {html_content[:200]}...")
@@ -349,9 +349,9 @@ async def run_scheduled_report(schedule_id: str, tenant_id: str, report_type: st
         if schedule:
             user = await db.users.find_one({"id": schedule.get("created_by")})
             if user:
-                logger.info(f"📧 EMAIL NOTIFICATION SIMULATED")
+                logger.info("📧 EMAIL NOTIFICATION SIMULATED")
                 logger.info(f"   To: {user.get('email')}")
-                logger.info(f"   Subject: B2B Intellica - Scheduled Report Ready")
+                logger.info("   Subject: B2B Intellica - Scheduled Report Ready")
                 logger.info(f"   Body: Your {report_type} report ({format_type.upper()}) has been generated.")
                 logger.info(f"   Report ID: {report_data['id']}")
         
@@ -2363,7 +2363,7 @@ async def train_prophet_experiment(df: pd.DataFrame, hyperparams: dict, forecast
         ]
         
         return {"predictions": predictions}, {"mae": round(mae, 4), "mape": round(mape, 2), "rmse": round(rmse, 4)}
-    except Exception as e:
+    except Exception:
         # Fallback
         y = df['y'].values
         trend = (y[-1] - y[0]) / len(y) if len(y) > 1 else 0
