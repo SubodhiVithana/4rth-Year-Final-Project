@@ -96,34 +96,59 @@ logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(level
 logger = logging.getLogger(__name__)
 
 # ============== EMAIL HELPER ==============
-async def send_email(to_email: str, subject: str, html_content: str) -> dict:
-    """Send email using Resend API"""
-    if not RESEND_API_KEY:
-        # Fallback to console logging if no API key
-        logger.info(f"📧 EMAIL (SIMULATED - No API Key)")
-        logger.info(f"   To: {to_email}")
-        logger.info(f"   Subject: {subject}")
-        logger.info(f"   Content: {html_content[:100]}...")
-        return {"status": "simulated", "message": "Email logged to console (no API key)"}
+async def send_email_smtp(to_email: str, subject: str, html_content: str) -> dict:
+    """Send email using SMTP as fallback"""
+    if not SMTP_HOST or not SMTP_USER:
+        return {"status": "no_smtp", "message": "SMTP not configured"}
     
     try:
-        params = {
-            "from": SENDER_EMAIL,
-            "to": [to_email],
-            "subject": subject,
-            "html": html_content
-        }
-        # Run sync SDK in thread to keep FastAPI non-blocking
-        email = await asyncio.to_thread(resend.Emails.send, params)
-        logger.info(f"📧 EMAIL SENT to {to_email}: {subject}")
-        return {"status": "success", "email_id": email.get("id")}
+        msg = MIMEMultipart('alternative')
+        msg['Subject'] = subject
+        msg['From'] = SMTP_FROM or SMTP_USER
+        msg['To'] = to_email
+        
+        html_part = MIMEText(html_content, 'html')
+        msg.attach(html_part)
+        
+        with smtplib.SMTP(SMTP_HOST, SMTP_PORT) as server:
+            server.starttls()
+            server.login(SMTP_USER, SMTP_PASS)
+            server.sendmail(SMTP_FROM or SMTP_USER, to_email, msg.as_string())
+        
+        logger.info(f"📧 EMAIL SENT via SMTP to {to_email}: {subject}")
+        return {"status": "success", "method": "smtp"}
     except Exception as e:
-        logger.error(f"Failed to send email: {str(e)}")
-        # Fallback to console logging on error
-        logger.info(f"📧 EMAIL (FALLBACK - Send Failed)")
-        logger.info(f"   To: {to_email}")
-        logger.info(f"   Subject: {subject}")
-        return {"status": "fallback", "error": str(e)}
+        logger.error(f"SMTP email failed: {str(e)}")
+        return {"status": "failed", "error": str(e)}
+
+async def send_email(to_email: str, subject: str, html_content: str) -> dict:
+    """Send email using Resend API with SMTP fallback"""
+    # Try Resend first
+    if RESEND_API_KEY:
+        try:
+            params = {
+                "from": SENDER_EMAIL,
+                "to": [to_email],
+                "subject": subject,
+                "html": html_content
+            }
+            email = await asyncio.to_thread(resend.Emails.send, params)
+            logger.info(f"📧 EMAIL SENT via Resend to {to_email}: {subject}")
+            return {"status": "success", "method": "resend", "email_id": email.get("id")}
+        except Exception as e:
+            logger.warning(f"Resend failed, trying SMTP: {str(e)}")
+    
+    # Try SMTP fallback
+    smtp_result = await send_email_smtp(to_email, subject, html_content)
+    if smtp_result["status"] == "success":
+        return smtp_result
+    
+    # Final fallback to console logging
+    logger.info(f"📧 EMAIL (CONSOLE FALLBACK)")
+    logger.info(f"   To: {to_email}")
+    logger.info(f"   Subject: {subject}")
+    logger.info(f"   Content: {html_content[:200]}...")
+    return {"status": "fallback", "message": "Email logged to console"}
 
 # ============== PDF GENERATION HELPER ==============
 def generate_credentials_pdf(tenant_data: dict, user_data: dict, private_key: str) -> io.BytesIO:
