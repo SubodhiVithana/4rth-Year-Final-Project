@@ -18,18 +18,20 @@ A privacy-preserving BI platform with ML-powered forecasting, association rule m
 
 | Layer | Technologies |
 |-------|-------------|
-| Frontend | React, Tailwind CSS, shadcn/ui, ECharts |
+| Frontend | React 18, Tailwind CSS, shadcn/ui, ECharts |
 | Backend | FastAPI, Pydantic, Motor (async MongoDB) |
 | Database | MongoDB (Atlas compatible) |
 | ML | Prophet, statsmodels, mlxtend, scipy |
 
+## Prerequisites
+
+- **Node.js 18 or 20 LTS** (recommended) - [Download](https://nodejs.org/)
+- **Python 3.10+** - [Download](https://python.org/)
+- **MongoDB Atlas** (free tier) - [Sign up](https://mongodb.com/atlas)
+
+> ⚠️ **Note:** Node.js v24 may have compatibility issues. Use Node.js 18 or 20 LTS for best results.
+
 ## Quick Start
-
-### Prerequisites
-
-- Node.js 18+
-- Python 3.10+
-- MongoDB Atlas account (free tier) or local MongoDB
 
 ### 1. Clone Repository
 
@@ -38,13 +40,13 @@ git clone https://github.com/YOUR_USERNAME/b2b-intellica.git
 cd b2b-intellica
 ```
 
-### 2. Setup MongoDB Atlas (Recommended)
+### 2. Setup MongoDB Atlas
 
 1. Go to [mongodb.com/atlas](https://www.mongodb.com/atlas) and create free account
 2. Create a **FREE Shared Cluster** (M0)
 3. **Database Access** → Add user with password
-4. **Network Access** → Add IP `0.0.0.0/0`
-5. **Connect** → Get connection string
+4. **Network Access** → Add IP `0.0.0.0/0` (allow all)
+5. **Connect** → Copy connection string
 
 ### 3. Backend Setup
 
@@ -53,48 +55,47 @@ cd backend
 
 # Create virtual environment
 python -m venv venv
-source venv/bin/activate  # Windows: venv\Scripts\activate
+
+# Activate virtual environment
+# On Windows:
+venv\Scripts\activate
+# On Mac/Linux:
+source venv/bin/activate
 
 # Install dependencies
 pip install -r requirements.txt
 
-# Configure environment
+# Create .env file (copy from example)
+# On Windows PowerShell:
+Copy-Item .env.example .env
+# On Mac/Linux:
 cp .env.example .env
-```
 
-Edit `backend/.env`:
-```env
-MONGO_URL="mongodb+srv://YOUR_USER:YOUR_PASSWORD@cluster0.xxxxx.mongodb.net/?retryWrites=true&w=majority"
-DB_NAME="b2b_intellica"
-CORS_ORIGINS="http://localhost:3000"
-JWT_SECRET="your-secret-key-change-in-production"
-```
+# Edit .env file and add your MongoDB Atlas connection string
+# MONGO_URL="mongodb+srv://YOUR_USER:YOUR_PASSWORD@cluster0.xxxxx.mongodb.net/?retryWrites=true&w=majority"
 
-Start backend:
-```bash
+# Start backend server
 uvicorn server:app --host 0.0.0.0 --port 8001 --reload
 ```
 
 ### 4. Frontend Setup
 
+Open a **new terminal** window:
+
 ```bash
 cd frontend
 
 # Install dependencies
-yarn install
+npm install
 
-# Configure environment
+# Create .env file (copy from example)
+# On Windows PowerShell:
+Copy-Item .env.example .env
+# On Mac/Linux:
 cp .env.example .env
-```
 
-Edit `frontend/.env`:
-```env
-REACT_APP_BACKEND_URL=http://localhost:8001
-```
-
-Start frontend:
-```bash
-yarn start
+# Start frontend
+npm start
 ```
 
 ### 5. Access Application
@@ -102,6 +103,23 @@ yarn start
 - **Frontend**: http://localhost:3000
 - **Backend API**: http://localhost:8001/api
 - **API Docs**: http://localhost:8001/docs
+
+## Environment Variables
+
+### Backend (.env)
+
+```env
+MONGO_URL=mongodb+srv://USER:PASSWORD@cluster.mongodb.net/?retryWrites=true&w=majority
+DB_NAME=b2b_intellica
+CORS_ORIGINS=http://localhost:3000
+JWT_SECRET=your-secret-key-change-in-production
+```
+
+### Frontend (.env)
+
+```env
+REACT_APP_BACKEND_URL=http://localhost:8001
+```
 
 ## Project Structure
 
@@ -122,6 +140,28 @@ yarn start
 │   └── .env.example       # Environment template
 └── README.md
 ```
+
+## Troubleshooting
+
+### npm install fails with dependency errors
+
+```bash
+npm install --legacy-peer-deps
+```
+
+### Module not found errors
+
+```bash
+# Delete node_modules and reinstall
+rm -rf node_modules package-lock.json
+npm install
+```
+
+### Backend connection errors
+
+1. Check MongoDB Atlas connection string in `.env`
+2. Ensure your IP is whitelisted in Atlas Network Access
+3. Verify username/password are correct
 
 ## API Endpoints
 
@@ -147,21 +187,6 @@ yarn start
 | GET | `/api/tenant/{id}/reports/download/pdf` | Download PDF report |
 | GET | `/api/tenant/{id}/reports/download/csv` | Download CSV export |
 | GET | `/api/tenant/{id}/reports/download/excel` | Download Excel report |
-
-## Environment Variables
-
-### Backend (.env)
-```env
-MONGO_URL=           # MongoDB connection string (Atlas or local)
-DB_NAME=             # Database name
-CORS_ORIGINS=        # Frontend URL
-JWT_SECRET=          # Secret for JWT tokens
-```
-
-### Frontend (.env)
-```env
-REACT_APP_BACKEND_URL=   # Backend API URL
-```
 
 ## License
 
