@@ -1,47 +1,33 @@
 # B2B Intellica - Product Requirements Document
 
-## 🎯 Overview
-B2B Intellica is an enterprise-grade Federated Business Intelligence (BI) and Sales Technology platform designed for Sri Lankan manufacturing companies. It enables businesses to analyze sales performance, forecast demand, and make data-driven decisions while maintaining complete data privacy through federated learning concepts.
+## Overview
+B2B Intellica is a Federated Business Intelligence (BI) and Sales Technology platform designed for Sri Lankan manufacturing companies. It provides privacy-preserving analytics using simulated Zero-Knowledge Proofs (ZKP) and Federated Learning.
 
-## ✅ What's Been Implemented (Phase 1 - Feb 2026)
+## Original Problem Statement
+Create a production-ready, multi-tenant BI platform with:
+- Strict tenant data isolation
+- ZKP-based authentication
+- ML-powered forecasting (Prophet, ARIMA, Exponential Smoothing)
+- Association Rule Mining (Apriori, FP-Growth)
+- Statistical Testing (T-Test, Cohen's d)
+- Interactive GeoJSON map for Sri Lanka provinces
+- PDF/CSV/Excel report downloads
 
-### 1. Landing Page
-- [x] Hero section with ML model showcase (Prophet, ARIMA, Apriori, T-Test)
-- [x] Trust bullets (Privacy, Multi-tenant, ZKP)
-- [x] Feature cards for all ML capabilities
-- [x] Stats section
-- [x] How it Works section
-- [x] CTA section
-- [x] Footer
+## Core Requirements
 
-### 2. Authentication Portal
-- [x] Login tab with ZKP authentication
-- [x] Signup tab with workspace creation
-- [x] Recovery tab with OTP (simulated)
-- [x] Private key download (not displayed on screen, download only)
-- [x] Language selector (EN/SI/TA)
-- [x] Registration Number as primary key for tenant isolation
+### Authentication
+- [x] Simulated Zero-Knowledge Proof (ZKP) for login
+- [x] Tenant isolation - users can only access their company's data
+- [x] Auto-generated registration numbers during signup
+- [x] Registration number auto-lookup from email (read-only)
+- [x] OTP-based key recovery (simulated email)
 
-### 3. Network Hub
-- [x] Welcome banner
-- [x] Quick action cards (Common Hub, My Dashboard, Settings)
-- [x] Workspace card with company details
-- [x] Enter Dashboard button
-
-### 4. Common Hub (Industry Insights)
-- [x] Industry KPI cards
-- [x] Industry sales trend chart
-- [x] Global demand forecast chart
-- [x] Top regions chart
-- [x] Top categories chart
-- [x] Platform health status
-- [x] Announcements
-
-### 5. Tenant Dashboard Shell
-- [x] Collapsible sidebar with navigation
-- [x] Company info in sidebar
-- [x] Top bar with language selector and user menu
-- [x] Correct sidebar order:
+### Dashboard Pages
+- [x] Landing Page with company branding
+- [x] Auth Portal (Login/Signup/Recovery tabs)
+- [x] Network Hub (tenant selector)
+- [x] Common Hub (aggregated industry data)
+- [x] Tenant Dashboard with sidebar:
   1. Overview
   2. Data Upload
   3. Training & Forecasting
@@ -53,139 +39,76 @@ B2B Intellica is an enterprise-grade Federated Business Intelligence (BI) and Sa
   9. Activity Log
   10. Settings
 
-### 6. Overview Page
-- [x] KPI cards (Total Sales, Growth, Top Region, Top Product, Forecast Accuracy, Data Quality)
-- [x] Monthly sales trend chart
-- [x] Regional sales chart with drill-down links
-- [x] Brand sales cards
-- [x] Quick action cards for ML features
-
-### 7. Data Upload Page
-- [x] Drag & drop file upload (CSV/Excel)
-- [x] 300MB max file size
-- [x] Data quality validation
-- [x] Required columns display
-- [x] Upload result with quality metrics
-- [x] Expected columns: Zone, Dealcode, DebCode, Debname, Region, Brand, Itemcode, ItemName, Year, Month, Sales_Qty, Returns_Q, Net_Sales_Qty
-
-### 8. Training & Forecasting Page
-- [x] Model cards (Prophet, ARIMA, Exponential Smoothing, Naive Baseline)
-- [x] Auto-analyze dataset button
-- [x] Model recommendation with reasons
-- [x] Training configuration with forecast periods slider
-- [x] Model comparison table with MAE, MAPE
-- [x] Forecast predictions table
-- [x] CSV download
-
-### 9. Drill-down Analytics Page
-- [x] Search filter
-- [x] Region, Brand, Zone, Year filters
-- [x] Paginated data table
-- [x] CSV and PDF download
-
-### 10. Combo Engine Page
-- [x] Algorithm selector (Apriori/FP-Growth)
-- [x] Min Support and Confidence sliders
-- [x] Association rules table
-- [x] Top bundles cards
-- [x] CSV download
-
-### 11. KPI & A/B Testing Page
-- [x] Group A and Group B selectors
-- [x] Metric selector (Net Sales Qty, Sales Qty, Returns)
-- [x] T-Test results (t-statistic, p-value)
+### Machine Learning
+- [x] Prophet forecasting
+- [x] ARIMA forecasting
+- [x] Exponential Smoothing
+- [x] Auto model selection with reasoning
+- [x] Apriori association rules
+- [x] FP-Growth association rules
+- [x] T-Test statistical analysis
 - [x] Cohen's d effect size
-- [x] Interpretation text
-- [x] Download results
 
-### 12. Reports Page
-- [x] Generate tab with PDF, CSV, Excel download
-- [x] Scheduled tab with create schedule form
-- [x] Schedule list with enable/disable toggle
+### Features
+- [x] Data Upload (CSV/Excel, up to 300MB)
+- [x] PDF/CSV/Excel download options
+- [x] Sri Lanka GeoJSON map (ECharts)
+- [x] Multi-language support (English, Sinhala, Tamil)
+- [x] Activity logging
+- [x] Scheduled reports
 
-### 13. Federated Hub Page
-- [x] Local model status
-- [x] Global model status
-- [x] Join federated round button
-- [x] How it works explanation
-- [x] Privacy notice
+## What's Been Implemented
 
-### 14. Activity Log Page
-- [x] Action type filter
-- [x] Timeline with icons
-- [x] Pagination
+### December 2025
+- Complete application rebuild with new architecture
+- ZKP-based authentication flow
+- Registration number auto-lookup endpoint (/api/auth/lookup-regno)
+- Fixed SHA256 implementation in frontend to match backend
+- ECharts GeoJSON map integration for Sri Lanka provinces
+- ML model recommendation system with analysis
+- PDF/CSV/Excel report generation
+- Tenant isolation enforcement
 
-### 15. Settings Page
-- [x] Profile tab (name, email, role, registration no)
-- [x] Language tab (EN/SI/TA)
-- [x] Security tab
-- [x] Users tab (admin only)
+## Tech Stack
+- **Frontend**: React, React Router, Tailwind CSS, shadcn/ui, ECharts
+- **Backend**: FastAPI, Motor (async MongoDB), Pydantic
+- **Database**: MongoDB
+- **ML**: Prophet, statsmodels (ARIMA), mlxtend (Apriori/FP-Growth), scipy
 
-## 🔐 Security Features
-- Tenant isolation via Registration Number (primary key)
-- Users can ONLY access their own company's dashboard
-- ZKP authentication (simulated)
-- Private key download-only (not displayed)
-- OTP recovery to registered email only
+## API Endpoints
 
-## 🤖 ML Models Implemented
-1. **Forecasting**
-   - Prophet (Facebook) - for seasonal data
-   - ARIMA - for trend data
-   - Exponential Smoothing - recent-weighted
-   - Naive Baseline - comparison
-   
-2. **Association Rules**
-   - Apriori - standard
-   - FP-Growth - ultra-fast
-   
-3. **Statistical Testing**
-   - T-Test (Independent Samples)
-   - Cohen's d (Effect Size)
+### Authentication
+- POST /api/auth/signup - Create tenant and admin user
+- POST /api/auth/challenge - Get ZKP challenge
+- POST /api/auth/verify - Verify proof and get JWT
+- POST /api/auth/lookup-regno - Auto-lookup registration number by email
+- POST /api/auth/recover/send-otp - Send recovery OTP
+- POST /api/auth/recover/verify-otp - Verify OTP and get new key
 
-## 📊 Dataset Schema
-| Column | Type | Description |
-|--------|------|-------------|
-| Zone | Text | Geographic zone |
-| Dealcode | Code | Dealer code |
-| DebCode | Code | Debit code |
-| Debname | Text | Dealer name |
-| Region | Text | Sales region |
-| Brand | Text | Product brand |
-| Itemcode | Code | Item code |
-| ItemName | Text | Item name |
-| Year | Number | Year |
-| Month | Number | Month |
-| Sales_Qty | Number | Sales quantity |
-| Returns_Q | Number | Returns quantity |
-| Net_Sales_Qty | Number | Net sales (Sales - Returns) |
+### Tenant
+- GET /api/tenant/{id}/overview - Dashboard KPIs
+- POST /api/tenant/{id}/upload - Upload sales data
+- GET /api/tenant/{id}/data-quality - Data quality metrics
+- GET /api/tenant/{id}/filters - Filter options
 
-## 🌐 Languages Supported
-- English (en)
-- Sinhala (si) - සිංහල
-- Tamil (ta) - தமிழ்
+### ML
+- POST /api/tenant/{id}/ml/analyze-dataset - Analyze and recommend model
+- POST /api/tenant/{id}/ml/train - Train and generate forecasts
+- POST /api/tenant/{id}/combo-engine/analyze - Find product bundles
+- POST /api/tenant/{id}/ab-test - Run statistical tests
 
-## 🏗️ Architecture
-```
-Frontend: React + shadcn/ui + Tailwind CSS
-Backend: FastAPI + Motor (async MongoDB)
-Database: MongoDB
-Scheduler: APScheduler
-ML: Prophet, statsmodels, mlxtend, scipy
-```
+### Reports
+- POST /api/tenant/{id}/reports/generate - Generate report
+- GET /api/tenant/{id}/reports/download/{format} - Download PDF/CSV/Excel
 
-## 📁 Key Files
-- `/app/backend/server.py` - Single-file backend with all APIs
-- `/app/frontend/src/App.js` - Main router
-- `/app/frontend/src/pages/AuthPortal.jsx` - Authentication
-- `/app/frontend/src/pages/TenantDashboard.jsx` - Dashboard shell
-- `/app/frontend/src/pages/tenant/*.jsx` - Feature pages
+## Test Credentials
+- Email: john@testmfg.com
+- Registration No: REG20260226319458
+- Private Key: d04699e97a2ab2e7034e6cbbb34c5821e5e0f7f4e3c2d1a0b9c8d7e6f5a4b3c2d1
 
-## 🔄 Simulated Features (for demo)
-- ZKP Authentication (real would use snarkjs/circom)
-- Federated Learning (real would use PySyft/Flower)
-- OTP delivery (just logged to console)
-
-## 📝 Next Steps (User to Inform)
-- User will provide additional changes after reviewing current implementation
-- Potential enhancements based on user feedback
+## Backlog / Future Tasks
+- [ ] ML model tuning options UI
+- [ ] Real email sending for OTPs
+- [ ] File chunking for large uploads
+- [ ] Enhanced federated learning simulation
+- [ ] Performance optimization for large datasets
