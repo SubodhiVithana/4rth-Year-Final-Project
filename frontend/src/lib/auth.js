@@ -7,9 +7,8 @@ const AuthContext = createContext();
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
+  const [tenant, setTenant] = useState(null);
   const [token, setToken] = useState(() => localStorage.getItem('b2b-intellica-token'));
-  const [tenants, setTenants] = useState([]);
-  const [currentTenant, setCurrentTenant] = useState(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -26,14 +25,10 @@ export function AuthProvider({ children }) {
       const response = await axios.get(`${API}/user/profile`);
       setUser(response.data);
       
-      const tenantsResponse = await axios.get(`${API}/tenants`);
-      setTenants(tenantsResponse.data.tenants || []);
-      
-      // Set current tenant from localStorage or first tenant
+      // Restore tenant from localStorage
       const savedTenant = localStorage.getItem('b2b-intellica-tenant');
       if (savedTenant) {
-        const tenant = tenantsResponse.data.tenants?.find(t => t.id === savedTenant);
-        if (tenant) setCurrentTenant(tenant);
+        setTenant(JSON.parse(savedTenant));
       }
     } catch (error) {
       console.error('Failed to fetch profile:', error);
@@ -46,30 +41,24 @@ export function AuthProvider({ children }) {
   const login = async (authData) => {
     setToken(authData.token);
     setUser(authData.user);
-    setTenants(authData.tenants || []);
+    setTenant(authData.tenant);
     localStorage.setItem('b2b-intellica-token', authData.token);
+    localStorage.setItem('b2b-intellica-tenant', JSON.stringify(authData.tenant));
     axios.defaults.headers.common['Authorization'] = `Bearer ${authData.token}`;
   };
 
   const logout = () => {
     setToken(null);
     setUser(null);
-    setTenants([]);
-    setCurrentTenant(null);
+    setTenant(null);
     localStorage.removeItem('b2b-intellica-token');
     localStorage.removeItem('b2b-intellica-tenant');
     delete axios.defaults.headers.common['Authorization'];
   };
 
-  const selectTenant = (tenant) => {
-    setCurrentTenant(tenant);
-    localStorage.setItem('b2b-intellica-tenant', tenant.id);
-  };
-
-  // ZKP helper functions
+  // ZKP helper - generate proof from private key
   const generateProof = (challenge, privateKey) => {
     // Simulated ZKP proof generation
-    // In production, this would use actual cryptographic operations
     const publicKey = hashString(privateKey);
     return hashString(challenge + publicKey).substring(0, 32);
   };
@@ -82,22 +71,19 @@ export function AuthProvider({ children }) {
       hash = ((hash << 5) - hash) + char;
       hash = hash & hash;
     }
-    // Convert to hex string
+    // Convert to hex string and extend to 64 chars
     const hex = Math.abs(hash).toString(16).padStart(8, '0');
-    // Extend to 64 chars
     return (hex + hex + hex + hex + hex + hex + hex + hex).substring(0, 64);
   };
 
   return (
     <AuthContext.Provider value={{
       user,
+      tenant,
       token,
-      tenants,
-      currentTenant,
       loading,
       login,
       logout,
-      selectTenant,
       generateProof,
       isAuthenticated: !!token && !!user
     }}>
