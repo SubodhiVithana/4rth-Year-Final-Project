@@ -5,17 +5,18 @@ import { I18nProvider } from "./lib/i18n";
 
 // Pages
 import LandingPage from "./pages/LandingPage";
-import LoginPage from "./pages/LoginPage";
-import SignupPage from "./pages/SignupPage";
-import RecoveryPage from "./pages/RecoveryPage";
-import CommonDashboard from "./pages/CommonDashboard";
-import TenantSelector from "./pages/TenantSelector";
+import AuthPortal from "./pages/AuthPortal";
+import NetworkHub from "./pages/NetworkHub";
+import CommonHub from "./pages/CommonHub";
 import TenantDashboard from "./pages/TenantDashboard";
 import Overview from "./pages/tenant/Overview";
+import DataUpload from "./pages/tenant/DataUpload";
+import Training from "./pages/tenant/Training";
 import Drilldown from "./pages/tenant/Drilldown";
-import Upload from "./pages/tenant/Upload";
-import Forecasting from "./pages/tenant/Forecasting";
+import ComboEngine from "./pages/tenant/ComboEngine";
+import KPITesting from "./pages/tenant/KPITesting";
 import Reports from "./pages/tenant/Reports";
+import FederatedHub from "./pages/tenant/FederatedHub";
 import Activity from "./pages/tenant/Activity";
 import Settings from "./pages/tenant/Settings";
 
@@ -27,33 +28,33 @@ function ProtectedRoute({ children }) {
   
   if (loading) {
     return (
-      <div className="min-h-screen bg-neutral-950 flex items-center justify-center">
+      <div className="min-h-screen bg-slate-950 flex items-center justify-center">
         <div className="text-white">Loading...</div>
       </div>
     );
   }
   
   if (!isAuthenticated) {
-    return <Navigate to="/login" replace />;
+    return <Navigate to="/auth" replace />;
   }
   
   return children;
 }
 
-// Public Route wrapper (redirects to dashboard if authenticated)
+// Public Route wrapper
 function PublicRoute({ children }) {
   const { isAuthenticated, loading } = useAuth();
   
   if (loading) {
     return (
-      <div className="min-h-screen bg-neutral-950 flex items-center justify-center">
+      <div className="min-h-screen bg-slate-950 flex items-center justify-center">
         <div className="text-white">Loading...</div>
       </div>
     );
   }
   
   if (isAuthenticated) {
-    return <Navigate to="/dashboard" replace />;
+    return <Navigate to="/network-hub" replace />;
   }
   
   return children;
@@ -64,22 +65,23 @@ function AppRoutes() {
     <Routes>
       {/* Public routes */}
       <Route path="/" element={<PublicRoute><LandingPage /></PublicRoute>} />
-      <Route path="/login" element={<PublicRoute><LoginPage /></PublicRoute>} />
-      <Route path="/signup" element={<PublicRoute><SignupPage /></PublicRoute>} />
-      <Route path="/recovery" element={<PublicRoute><RecoveryPage /></PublicRoute>} />
+      <Route path="/auth" element={<PublicRoute><AuthPortal /></PublicRoute>} />
       
       {/* Protected routes */}
-      <Route path="/dashboard" element={<ProtectedRoute><CommonDashboard /></ProtectedRoute>} />
-      <Route path="/select-tenant" element={<ProtectedRoute><TenantSelector /></ProtectedRoute>} />
+      <Route path="/network-hub" element={<ProtectedRoute><NetworkHub /></ProtectedRoute>} />
+      <Route path="/common-hub" element={<ProtectedRoute><CommonHub /></ProtectedRoute>} />
       
       {/* Tenant dashboard routes */}
       <Route path="/tenant/:tenantId" element={<ProtectedRoute><TenantDashboard /></ProtectedRoute>}>
         <Route index element={<Navigate to="overview" replace />} />
         <Route path="overview" element={<Overview />} />
+        <Route path="upload" element={<DataUpload />} />
+        <Route path="training" element={<Training />} />
         <Route path="drilldown" element={<Drilldown />} />
-        <Route path="upload" element={<Upload />} />
-        <Route path="forecasting" element={<Forecasting />} />
+        <Route path="combo-engine" element={<ComboEngine />} />
+        <Route path="kpi-testing" element={<KPITesting />} />
         <Route path="reports" element={<Reports />} />
+        <Route path="federated" element={<FederatedHub />} />
         <Route path="activity" element={<Activity />} />
         <Route path="settings" element={<Settings />} />
       </Route>
