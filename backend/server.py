@@ -1349,6 +1349,210 @@ async def train_forecast_model(
         "results": results
     }
 
+
+# ============== ADVANCED ML TRAINING WITH HYPERPARAMETER TUNING ==============
+
+class MLHyperparameters(BaseModel):
+    # Prophet parameters
+    prophet_yearly_seasonality: bool = True
+    prophet_weekly_seasonality: bool = False
+    prophet_daily_seasonality: bool = False
+    prophet_seasonality_mode: str = "additive"  # additive or multiplicative
+    prophet_changepoint_prior_scale: float = 0.05  # 0.001 to 0.5
+    
+    # ARIMA parameters
+    arima_p: int = 1  # AR order (0-5)
+    arima_d: int = 1  # Differencing order (0-2)
+    arima_q: int = 1  # MA order (0-5)
+    
+    # Exponential Smoothing parameters
+    es_trend: str = "add"  # add, mul, or None
+    es_seasonal: str = "add"  # add, mul, or None
+    es_seasonal_periods: int = 12  # 4, 6, 12
+    es_damped_trend: bool = False
+
+@api_router.post("/tenant/{tenant_id}/ml/train-advanced")
+async def train_forecast_model_advanced(
+    tenant_id: str, 
+    hyperparams: MLHyperparameters,
+    model_name: str = Query("Prophet"),
+    forecast_periods: int = Query(6, ge=1, le=24),
+    user: dict = Depends(get_current_user)
+):
+    """Train forecasting model with custom hyperparameters"""
+    await verify_tenant_access(user, tenant_id)
+    
+    # Get time series data
+    pipeline = [
+        {"$match": {"tenant_id": tenant_id}},
+        {"$group": {
+            "_id": {"year": "$Year", "month": "$Month"},
+            "total_sales": {"$sum": "$Net_Sales_Qty"}
+        }},
+        {"$sort": {"_id.year": 1, "_id.month": 1}}
+    ]
+    time_series = await db.sales_data.aggregate(pipeline).to_list(100)
+    
+    if len(time_series) < 6:
+        raise HTTPException(status_code=400, detail="Need at least 6 months of data")
+    
+    # Prepare data
+    df = pd.DataFrame([
+        {
+            "ds": pd.Timestamp(year=ts["_id"]["year"], month=ts["_id"]["month"], day=1),
+            "y": ts["total_sales"]
+        }
+        for ts in time_series
+    ])
+    
+    results = {}
+    hyperparams_used = {}
+    
+    try:
+        if model_name == "Prophet":
+            from prophet import Prophet
+            
+            # Apply custom hyperparameters
+            prophet_model = Prophet(
+                yearly_seasonality=hyperparams.prophet_yearly_seasonality,
+                weekly_seasonality=hyperparams.prophet_weekly_seasonality,
+                daily_seasonality=hyperparams.prophet_daily_seasonality,
+                seasonality_mode=hyperparams.prophet_seasonality_mode,
+                changepoint_prior_scale=hyperparams.prophet_changepoint_prior_scale
+            )
+            prophet_model.fit(df)
+            future = prophet_model.make_future_dataframe(periods=forecast_periods, freq='MS')
+            forecast = prophet_model.predict(future)
+            
+            # Calculate actual MAE/MAPE on historical data
+            historical_forecast = prophet_model.predict(df[['ds']])
+            y_true = df['y'].values
+            y_pred = historical_forecast['yhat'].values
+            mae = float(np.mean(np.abs(y_true - y_pred)))
+            mape = float(np.mean(np.abs((y_true - y_pred) / y_true)) * 100)
+            
+            results["Prophet"] = {
+                "predictions": [
+                    {"date": row["ds"].strftime("%Y-%m"), "value": round(row["yhat"], 2), "lower": round(row["yhat_lower"], 2), "upper": round(row["yhat_upper"], 2)}
+                    for _, row in forecast.tail(forecast_periods).iterrows()
+                ],
+                "metrics": {"mae": round(mae, 3), "mape": round(mape, 2)}
+            }
+            
+            hyperparams_used = {
+                "yearly_seasonality": hyperparams.prophet_yearly_seasonality,
+                "weekly_seasonality": hyperparams.prophet_weekly_seasonality,
+                "daily_seasonality": hyperparams.prophet_daily_seasonality,
+                "seasonality_mode": hyperparams.prophet_seasonality_mode,
+                "changepoint_prior_scale": hyperparams.prophet_changepoint_prior_scale
+            }
+        
+        elif model_name == "ARIMA":
+            from statsmodels.tsa.arima.model import ARIMA
+            
+            order = (hyperparams.arima_p, hyperparams.arima_d, hyperparams.arima_q)
+            arima_model = ARIMA(df["y"].values, order=order)
+            arima_fit = arima_model.fit()
+            arima_forecast = arima_fit.forecast(steps=forecast_periods)
+            
+            # Get fitted values for metrics
+            fitted_values = arima_fit.fittedvalues
+            y_true = df['y'].values[hyperparams.arima_d:]  # Account for differencing
+            y_pred = fitted_values[:len(y_true)]
+            mae = float(np.mean(np.abs(y_true - y_pred)))
+            mape = float(np.mean(np.abs((y_true - y_pred) / y_true)) * 100)
+            
+            last_date = df["ds"].max()
+            results["ARIMA"] = {
+                "predictions": [
+                    {"date": (last_date + pd.DateOffset(months=i+1)).strftime("%Y-%m"), "value": round(float(val), 2)}
+                    for i, val in enumerate(arima_forecast)
+                ],
+                "metrics": {"mae": round(mae, 3), "mape": round(mape, 2), "aic": round(arima_fit.aic, 2), "bic": round(arima_fit.bic, 2)}
+            }
+            
+            hyperparams_used = {
+                "order": f"({hyperparams.arima_p}, {hyperparams.arima_d}, {hyperparams.arima_q})",
+                "p": hyperparams.arima_p,
+                "d": hyperparams.arima_d,
+                "q": hyperparams.arima_q
+            }
+        
+        elif model_name == "Exponential Smoothing":
+            from statsmodels.tsa.holtwinters import ExponentialSmoothing
+            
+            # Handle None values for trend/seasonal
+            trend = hyperparams.es_trend if hyperparams.es_trend != "none" else None
+            seasonal = hyperparams.es_seasonal if hyperparams.es_seasonal != "none" and len(df) >= hyperparams.es_seasonal_periods * 2 else None
+            
+            if seasonal:
+                es_model = ExponentialSmoothing(
+                    df["y"].values, 
+                    trend=trend, 
+                    seasonal=seasonal, 
+                    seasonal_periods=hyperparams.es_seasonal_periods,
+                    damped_trend=hyperparams.es_damped_trend if trend else False
+                )
+            else:
+                es_model = ExponentialSmoothing(
+                    df["y"].values, 
+                    trend=trend,
+                    damped_trend=hyperparams.es_damped_trend if trend else False
+                )
+            
+            es_fit = es_model.fit()
+            es_forecast = es_fit.forecast(steps=forecast_periods)
+            
+            # Get fitted values for metrics
+            fitted_values = es_fit.fittedvalues
+            y_true = df['y'].values
+            mae = float(np.mean(np.abs(y_true - fitted_values)))
+            mape = float(np.mean(np.abs((y_true - fitted_values) / y_true)) * 100)
+            
+            last_date = df["ds"].max()
+            results["Exponential Smoothing"] = {
+                "predictions": [
+                    {"date": (last_date + pd.DateOffset(months=i+1)).strftime("%Y-%m"), "value": round(float(val), 2)}
+                    for i, val in enumerate(es_forecast)
+                ],
+                "metrics": {"mae": round(mae, 3), "mape": round(mape, 2), "sse": round(es_fit.sse, 2)}
+            }
+            
+            hyperparams_used = {
+                "trend": hyperparams.es_trend,
+                "seasonal": hyperparams.es_seasonal,
+                "seasonal_periods": hyperparams.es_seasonal_periods,
+                "damped_trend": hyperparams.es_damped_trend
+            }
+        
+        else:
+            raise HTTPException(status_code=400, detail=f"Unknown model: {model_name}. Use Prophet, ARIMA, or Exponential Smoothing")
+        
+    except Exception as e:
+        logger.error(f"Advanced training error: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Training failed: {str(e)}")
+    
+    # Save training results
+    training_record = {
+        "id": str(uuid.uuid4()),
+        "tenant_id": tenant_id,
+        "model_name": model_name,
+        "hyperparameters": hyperparams_used,
+        "trained_at": datetime.now(timezone.utc).isoformat(),
+        "results": results
+    }
+    await db.training_history.insert_one(training_record)
+    
+    await log_activity(tenant_id, user['id'], "ml_training_advanced", {"model": model_name, "hyperparams": hyperparams_used})
+    
+    return {
+        "model_used": model_name,
+        "hyperparameters": hyperparams_used,
+        "forecast_periods": forecast_periods,
+        "historical_data": [{"date": row["ds"].strftime("%Y-%m"), "value": row["y"]} for _, row in df.iterrows()],
+        "results": results
+    }
+
 # ============== COMBO ENGINE (Association Rules) ==============
 
 @api_router.post("/tenant/{tenant_id}/combo-engine/analyze")
