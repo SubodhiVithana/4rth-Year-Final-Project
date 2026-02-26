@@ -39,7 +39,7 @@ db = client[os.environ['DB_NAME']]
 # JWT Config
 JWT_SECRET = os.environ.get('JWT_SECRET', 'b2b-intellica-secret-key-2024')
 JWT_ALGORITHM = "HS256"
-JWT_EXPIRATION_HOURS = 3  # Token expires in 3 hours
+JWT_EXPIRATION_HOURS = 48  # Token expires in 48 hours
 
 # Create the main app
 app = FastAPI(title="B2B Intellica API")
