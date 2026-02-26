@@ -523,6 +523,58 @@ async def signup(data: TenantCreate):
         message="Workspace created. Download and save your private key securely - it will not be shown again."
     )
 
+@api_router.post("/auth/signup/download-credentials")
+async def download_signup_credentials(data: TenantCreate):
+    """Create new tenant and return credentials as PDF"""
+    existing = await db.users.find_one({"email": data.admin_email})
+    if existing:
+        raise HTTPException(status_code=400, detail="Email already registered")
+    
+    private_key, public_key = generate_keypair()
+    registration_no = generate_registration_no()
+    
+    # Ensure unique registration number
+    while await db.tenants.find_one({"registration_no": registration_no}):
+        registration_no = generate_registration_no()
+    
+    tenant_id = str(uuid.uuid4())
+    tenant = {
+        "id": tenant_id,
+        "registration_no": registration_no,
+        "company_name": data.company_name,
+        "industry": data.industry,
+        "region": data.region,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "updated_at": datetime.now(timezone.utc).isoformat()
+    }
+    await db.tenants.insert_one(tenant)
+    
+    user_id = str(uuid.uuid4())
+    user = {
+        "id": user_id,
+        "name": data.admin_name,
+        "email": data.admin_email,
+        "role": "admin",
+        "tenant_id": tenant_id,
+        "registration_no": registration_no,
+        "public_key": public_key,
+        "created_at": datetime.now(timezone.utc).isoformat()
+    }
+    await db.users.insert_one(user)
+    
+    await log_activity(tenant_id, user_id, "signup", {"company": data.company_name})
+    
+    # Generate PDF with credentials
+    pdf_buffer = generate_credentials_pdf(tenant, user, private_key)
+    
+    filename = f"B2B_Intellica_Credentials_{registration_no}.pdf"
+    
+    return StreamingResponse(
+        pdf_buffer,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f"attachment; filename={filename}"}
+    )
+
 @api_router.post("/auth/challenge", response_model=ChallengeResponse)
 async def get_challenge(data: ChallengeRequest):
     """Generate ZKP challenge for login"""
