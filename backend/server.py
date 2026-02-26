@@ -664,9 +664,76 @@ async def send_recovery_otp(data: OTPSendRequest):
         upsert=True
     )
     
+    # Send OTP email
+    tenant = await db.tenants.find_one({"registration_no": user["registration_no"]})
+    company_name = tenant.get("company_name", "Your Company") if tenant else "Your Company"
+    
+    email_html = f"""
+    <!DOCTYPE html>
+    <html>
+    <head>
+        <style>
+            body {{ font-family: Arial, sans-serif; line-height: 1.6; color: #333; }}
+            .container {{ max-width: 600px; margin: 0 auto; padding: 20px; }}
+            .header {{ background: linear-gradient(135deg, #0891b2, #0e7490); color: white; padding: 30px; text-align: center; border-radius: 10px 10px 0 0; }}
+            .content {{ background: #f8fafc; padding: 30px; border-radius: 0 0 10px 10px; }}
+            .otp-box {{ background: #0891b2; color: white; font-size: 32px; font-weight: bold; text-align: center; padding: 20px; border-radius: 10px; letter-spacing: 8px; margin: 20px 0; }}
+            .info {{ background: #fef3c7; padding: 15px; border-radius: 8px; margin: 20px 0; }}
+            .footer {{ text-align: center; color: #64748b; font-size: 12px; margin-top: 20px; }}
+        </style>
+    </head>
+    <body>
+        <div class="container">
+            <div class="header">
+                <h1>B2B Intellica</h1>
+                <p>Federated BI Platform</p>
+            </div>
+            <div class="content">
+                <h2>Password Recovery OTP</h2>
+                <p>Hello,</p>
+                <p>We received a request to recover your private key for <strong>{company_name}</strong>.</p>
+                <p>Your One-Time Password (OTP) is:</p>
+                <div class="otp-box">{otp}</div>
+                <div class="info">
+                    <strong>⚠️ Important:</strong>
+                    <ul>
+                        <li>This OTP expires in <strong>10 minutes</strong></li>
+                        <li>If you didn't request this, please ignore this email</li>
+                        <li>Never share your OTP with anyone</li>
+                    </ul>
+                </div>
+                <p>Your Registration Number: <strong>{user["registration_no"]}</strong></p>
+            </div>
+            <div class="footer">
+                <p>This is an automated message from B2B Intellica. Please do not reply.</p>
+                <p>© {datetime.now().year} B2B Intellica - Federated Business Intelligence</p>
+            </div>
+        </div>
+    </body>
+    </html>
+    """
+    
+    # Send the email
+    email_result = await send_email(
+        to_email=data.email,
+        subject="B2B Intellica - Password Recovery OTP",
+        html_content=email_html
+    )
+    
     logger.info(f"Recovery OTP for {data.email}: {otp}")
     
-    return {"message": "OTP sent to your registered email", "otp_for_demo": otp, "registration_no": user["registration_no"]}
+    # Include OTP in response only for demo/testing (remove in production)
+    response = {
+        "message": "OTP sent to your registered email",
+        "registration_no": user["registration_no"],
+        "email_status": email_result.get("status", "unknown")
+    }
+    
+    # For demo purposes, include OTP if email was simulated
+    if email_result.get("status") in ["simulated", "fallback"]:
+        response["otp_for_demo"] = otp
+    
+    return response
 
 @api_router.post("/auth/recover/verify-otp", response_model=RecoveryResponse)
 async def verify_recovery_otp(data: OTPVerifyRequest):
