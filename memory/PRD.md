@@ -13,33 +13,26 @@ Create a production-ready, multi-tenant BI platform with:
 - Interactive GeoJSON map for Sri Lanka provinces
 - PDF/CSV/Excel report downloads
 
-## Core Requirements
+## What's Been Implemented
 
-### Authentication
+### December 2025 - Phase 1 Complete ✅
+
+**Authentication:**
 - [x] Simulated Zero-Knowledge Proof (ZKP) for login
 - [x] Tenant isolation - users can only access their company's data
 - [x] Auto-generated registration numbers during signup
-- [x] Registration number auto-lookup from email (read-only)
-- [x] OTP-based key recovery (simulated email)
+- [x] Registration number auto-lookup from email (read-only field)
+- [x] OTP-based key recovery (simulated email, logged to console)
+- [x] SHA256 implementation fixed to match backend
 
-### Dashboard Pages
+**Dashboard Pages:**
 - [x] Landing Page with company branding
 - [x] Auth Portal (Login/Signup/Recovery tabs)
 - [x] Network Hub (tenant selector)
 - [x] Common Hub (aggregated industry data)
-- [x] Tenant Dashboard with sidebar:
-  1. Overview
-  2. Data Upload
-  3. Training & Forecasting
-  4. Drill-down Analytics
-  5. Combo Engine
-  6. KPI & A/B Testing
-  7. Reports
-  8. Federated Hub
-  9. Activity Log
-  10. Settings
+- [x] Tenant Dashboard with correct sidebar order
 
-### Machine Learning
+**Machine Learning:**
 - [x] Prophet forecasting
 - [x] ARIMA forecasting
 - [x] Exponential Smoothing
@@ -49,7 +42,7 @@ Create a production-ready, multi-tenant BI platform with:
 - [x] T-Test statistical analysis
 - [x] Cohen's d effect size
 
-### Features
+**Features:**
 - [x] Data Upload (CSV/Excel, up to 300MB)
 - [x] PDF/CSV/Excel download options
 - [x] Sri Lanka GeoJSON map (ECharts)
@@ -57,49 +50,18 @@ Create a production-ready, multi-tenant BI platform with:
 - [x] Activity logging
 - [x] Scheduled reports
 
-## What's Been Implemented
-
-### December 2025
-- Complete application rebuild with new architecture
-- ZKP-based authentication flow
-- Registration number auto-lookup endpoint (/api/auth/lookup-regno)
-- Fixed SHA256 implementation in frontend to match backend
-- ECharts GeoJSON map integration for Sri Lanka provinces
-- ML model recommendation system with analysis
-- PDF/CSV/Excel report generation
-- Tenant isolation enforcement
+**Local Setup Ready:**
+- [x] Fixed package.json - React 18, compatible dependencies
+- [x] Removed emergentintegrations from requirements.txt
+- [x] Created .env.example files for both backend and frontend
+- [x] Updated README with Windows/Mac/Linux instructions
+- [x] MongoDB Atlas compatible
 
 ## Tech Stack
-- **Frontend**: React, React Router, Tailwind CSS, shadcn/ui, ECharts
+- **Frontend**: React 18, React Router 6, Tailwind CSS, shadcn/ui, ECharts 5
 - **Backend**: FastAPI, Motor (async MongoDB), Pydantic
-- **Database**: MongoDB
+- **Database**: MongoDB (Atlas compatible)
 - **ML**: Prophet, statsmodels (ARIMA), mlxtend (Apriori/FP-Growth), scipy
-
-## API Endpoints
-
-### Authentication
-- POST /api/auth/signup - Create tenant and admin user
-- POST /api/auth/challenge - Get ZKP challenge
-- POST /api/auth/verify - Verify proof and get JWT
-- POST /api/auth/lookup-regno - Auto-lookup registration number by email
-- POST /api/auth/recover/send-otp - Send recovery OTP
-- POST /api/auth/recover/verify-otp - Verify OTP and get new key
-
-### Tenant
-- GET /api/tenant/{id}/overview - Dashboard KPIs
-- POST /api/tenant/{id}/upload - Upload sales data
-- GET /api/tenant/{id}/data-quality - Data quality metrics
-- GET /api/tenant/{id}/filters - Filter options
-
-### ML
-- POST /api/tenant/{id}/ml/analyze-dataset - Analyze and recommend model
-- POST /api/tenant/{id}/ml/train - Train and generate forecasts
-- POST /api/tenant/{id}/combo-engine/analyze - Find product bundles
-- POST /api/tenant/{id}/ab-test - Run statistical tests
-
-### Reports
-- POST /api/tenant/{id}/reports/generate - Generate report
-- GET /api/tenant/{id}/reports/download/{format} - Download PDF/CSV/Excel
 
 ## Test Credentials
 - Email: john@testmfg.com
@@ -112,3 +74,10 @@ Create a production-ready, multi-tenant BI platform with:
 - [ ] File chunking for large uploads
 - [ ] Enhanced federated learning simulation
 - [ ] Performance optimization for large datasets
+
+## Files Modified for Local Setup
+- `/app/backend/requirements.txt` - Removed emergentintegrations
+- `/app/frontend/package.json` - Fixed dependency versions
+- `/app/backend/.env.example` - Created
+- `/app/frontend/.env.example` - Created
+- `/app/README.md` - Complete setup instructions
