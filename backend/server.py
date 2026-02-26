@@ -348,6 +348,27 @@ async def verify_login(data: VerifyRequest):
         tenant={"id": tenant["id"], "registration_no": tenant["registration_no"], "company_name": tenant["company_name"]}
     )
 
+class LookupRegNoRequest(BaseModel):
+    email: EmailStr
+
+class LookupRegNoResponse(BaseModel):
+    registration_no: str
+    company_name: str
+
+@api_router.post("/auth/lookup-regno", response_model=LookupRegNoResponse)
+async def lookup_registration_number(data: LookupRegNoRequest):
+    """Look up registration number by email"""
+    user = await db.users.find_one({"email": data.email}, {"_id": 0})
+    if not user:
+        raise HTTPException(status_code=404, detail="Email not found in our records")
+    
+    tenant = await db.tenants.find_one({"registration_no": user.get("registration_no")}, {"_id": 0})
+    
+    return LookupRegNoResponse(
+        registration_no=user.get("registration_no", ""),
+        company_name=tenant.get("company_name", "") if tenant else ""
+    )
+
 @api_router.post("/auth/recover/send-otp")
 async def send_recovery_otp(data: OTPSendRequest):
     """Send OTP for key recovery - only to registered email"""
