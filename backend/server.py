@@ -1001,6 +1001,207 @@ async def get_filter_options(tenant_id: str, user: dict = Depends(get_current_us
 
 # ============== DATA UPLOAD ==============
 
+# Directory for storing chunks temporarily
+UPLOAD_DIR = Path("/tmp/uploads")
+UPLOAD_DIR.mkdir(exist_ok=True)
+
+class ChunkedUploadInit(BaseModel):
+    filename: str
+    total_chunks: int
+    total_size: int
+
+class ChunkedUploadComplete(BaseModel):
+    upload_id: str
+    filename: str
+
+@api_router.post("/tenant/{tenant_id}/upload/init")
+async def init_chunked_upload(
+    tenant_id: str, 
+    data: ChunkedUploadInit,
+    user: dict = Depends(get_current_user)
+):
+    """Initialize a chunked upload session"""
+    await verify_tenant_access(user, tenant_id)
+    
+    upload_id = str(uuid.uuid4())
+    upload_dir = UPLOAD_DIR / upload_id
+    upload_dir.mkdir(exist_ok=True)
+    
+    # Store upload metadata
+    await db.upload_sessions.insert_one({
+        "id": upload_id,
+        "tenant_id": tenant_id,
+        "user_id": user['id'],
+        "filename": data.filename,
+        "total_chunks": data.total_chunks,
+        "total_size": data.total_size,
+        "chunks_received": 0,
+        "status": "in_progress",
+        "created_at": datetime.now(timezone.utc).isoformat()
+    })
+    
+    logger.info(f"Initialized chunked upload {upload_id} for {data.filename} ({data.total_chunks} chunks)")
+    
+    return {"upload_id": upload_id, "message": "Upload session initialized"}
+
+@api_router.post("/tenant/{tenant_id}/upload/chunk/{upload_id}/{chunk_index}")
+async def upload_chunk(
+    tenant_id: str,
+    upload_id: str,
+    chunk_index: int,
+    file: UploadFile = File(...),
+    user: dict = Depends(get_current_user)
+):
+    """Upload a single chunk"""
+    await verify_tenant_access(user, tenant_id)
+    
+    # Verify upload session exists
+    session = await db.upload_sessions.find_one({"id": upload_id, "tenant_id": tenant_id})
+    if not session:
+        raise HTTPException(status_code=404, detail="Upload session not found")
+    
+    if session["status"] != "in_progress":
+        raise HTTPException(status_code=400, detail="Upload session is not active")
+    
+    # Save chunk to disk
+    upload_dir = UPLOAD_DIR / upload_id
+    chunk_path = upload_dir / f"chunk_{chunk_index:05d}"
+    
+    content = await file.read()
+    with open(chunk_path, 'wb') as f:
+        f.write(content)
+    
+    # Update chunk count
+    await db.upload_sessions.update_one(
+        {"id": upload_id},
+        {"$inc": {"chunks_received": 1}}
+    )
+    
+    logger.info(f"Received chunk {chunk_index + 1}/{session['total_chunks']} for upload {upload_id}")
+    
+    return {
+        "chunk_index": chunk_index,
+        "received": True,
+        "chunks_received": session["chunks_received"] + 1,
+        "total_chunks": session["total_chunks"]
+    }
+
+@api_router.post("/tenant/{tenant_id}/upload/complete")
+async def complete_chunked_upload(
+    tenant_id: str,
+    data: ChunkedUploadComplete,
+    user: dict = Depends(get_current_user)
+):
+    """Complete chunked upload and process the file"""
+    await verify_tenant_access(user, tenant_id)
+    
+    # Verify upload session
+    session = await db.upload_sessions.find_one({"id": data.upload_id, "tenant_id": tenant_id})
+    if not session:
+        raise HTTPException(status_code=404, detail="Upload session not found")
+    
+    upload_dir = UPLOAD_DIR / data.upload_id
+    
+    # Reassemble file from chunks
+    final_path = upload_dir / data.filename
+    
+    try:
+        with open(final_path, 'wb') as final_file:
+            for i in range(session["total_chunks"]):
+                chunk_path = upload_dir / f"chunk_{i:05d}"
+                if not chunk_path.exists():
+                    raise HTTPException(status_code=400, detail=f"Missing chunk {i}")
+                with open(chunk_path, 'rb') as chunk_file:
+                    final_file.write(chunk_file.read())
+        
+        # Read the reassembled file
+        file_size_mb = final_path.stat().st_size / (1024 * 1024)
+        
+        if data.filename.endswith('.csv'):
+            df = pd.read_csv(final_path)
+        elif data.filename.endswith(('.xlsx', '.xls')):
+            df = pd.read_excel(final_path)
+        else:
+            raise HTTPException(status_code=400, detail="Unsupported file format")
+        
+        # Expected columns based on your dataset
+        expected_columns = ["Zone", "Dealcode", "DebCode", "Debname", "Region", "Brand", "Itemcode", "ItemName", "Year", "Month", "Sales_Qty", "Returns_Q", "Net_Sales_Qty"]
+        
+        # Map column names (case-insensitive matching)
+        df.columns = df.columns.str.strip()
+        column_mapping = {}
+        for expected in expected_columns:
+            for actual in df.columns:
+                if actual.lower().replace(" ", "_") == expected.lower().replace(" ", "_"):
+                    column_mapping[actual] = expected
+                    break
+        
+        df = df.rename(columns=column_mapping)
+        
+        # Calculate data quality
+        total_records = len(df)
+        missing_values = df.isnull().sum().sum()
+        missing_percentage = round((missing_values / (total_records * len(df.columns))) * 100, 2)
+        duplicates = df.duplicated().sum()
+        
+        quality_score = 100 - missing_percentage - (duplicates / max(total_records, 1) * 20)
+        quality_score = max(0, min(100, round(quality_score, 2)))
+        
+        # Clear existing data and insert new in batches
+        await db.sales_data.delete_many({"tenant_id": tenant_id})
+        
+        records = df.to_dict('records')
+        batch_size = 1000
+        
+        for i in range(0, len(records), batch_size):
+            batch = records[i:i + batch_size]
+            for record in batch:
+                record['id'] = str(uuid.uuid4())
+                record['tenant_id'] = tenant_id
+                record['uploaded_by'] = user['id']
+                record['uploaded_at'] = datetime.now(timezone.utc).isoformat()
+                for key, value in record.items():
+                    if pd.isna(value):
+                        record[key] = None
+            await db.sales_data.insert_many(batch)
+        
+        await db.tenants.update_one(
+            {"id": tenant_id},
+            {"$set": {"data_quality_score": quality_score, "last_upload": datetime.now(timezone.utc).isoformat(), "records_count": total_records}}
+        )
+        
+        # Update upload session status
+        await db.upload_sessions.update_one(
+            {"id": data.upload_id},
+            {"$set": {"status": "completed", "completed_at": datetime.now(timezone.utc).isoformat()}}
+        )
+        
+        await log_activity(tenant_id, user['id'], "upload_chunked", {"records": total_records, "quality_score": quality_score, "file_size_mb": round(file_size_mb, 2)})
+        
+        result = DataQualityResponse(
+            total_records=total_records,
+            missing_percentage=missing_percentage,
+            duplicates=duplicates,
+            date_range={"years": sorted(df["Year"].dropna().unique().tolist()) if "Year" in df.columns else []},
+            quality_score=quality_score,
+            valid=quality_score >= 70,
+            columns=list(df.columns)
+        )
+        
+        # Cleanup
+        import shutil
+        shutil.rmtree(upload_dir, ignore_errors=True)
+        
+        return result
+        
+    except Exception as e:
+        logger.error(f"Chunked upload completion failed: {str(e)}")
+        await db.upload_sessions.update_one(
+            {"id": data.upload_id},
+            {"$set": {"status": "failed", "error": str(e)}}
+        )
+        raise HTTPException(status_code=500, detail=f"Failed to process uploaded file: {str(e)}")
+
 @api_router.post("/tenant/{tenant_id}/upload")
 async def upload_sales_data(tenant_id: str, file: UploadFile = File(...), user: dict = Depends(get_current_user)):
     """Upload sales data CSV/Excel (max 300MB)"""
