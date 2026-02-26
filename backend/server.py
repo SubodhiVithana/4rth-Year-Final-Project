@@ -60,6 +60,208 @@ security = HTTPBearer()
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
 
+# ============== EMAIL HELPER ==============
+async def send_email(to_email: str, subject: str, html_content: str) -> dict:
+    """Send email using Resend API"""
+    if not RESEND_API_KEY:
+        # Fallback to console logging if no API key
+        logger.info(f"📧 EMAIL (SIMULATED - No API Key)")
+        logger.info(f"   To: {to_email}")
+        logger.info(f"   Subject: {subject}")
+        logger.info(f"   Content: {html_content[:100]}...")
+        return {"status": "simulated", "message": "Email logged to console (no API key)"}
+    
+    try:
+        params = {
+            "from": SENDER_EMAIL,
+            "to": [to_email],
+            "subject": subject,
+            "html": html_content
+        }
+        # Run sync SDK in thread to keep FastAPI non-blocking
+        email = await asyncio.to_thread(resend.Emails.send, params)
+        logger.info(f"📧 EMAIL SENT to {to_email}: {subject}")
+        return {"status": "success", "email_id": email.get("id")}
+    except Exception as e:
+        logger.error(f"Failed to send email: {str(e)}")
+        # Fallback to console logging on error
+        logger.info(f"📧 EMAIL (FALLBACK - Send Failed)")
+        logger.info(f"   To: {to_email}")
+        logger.info(f"   Subject: {subject}")
+        return {"status": "fallback", "error": str(e)}
+
+# ============== PDF GENERATION HELPER ==============
+def generate_credentials_pdf(tenant_data: dict, user_data: dict, private_key: str) -> io.BytesIO:
+    """Generate PDF with signup credentials"""
+    buffer = io.BytesIO()
+    doc = SimpleDocTemplate(buffer, pagesize=A4, rightMargin=50, leftMargin=50, topMargin=50, bottomMargin=50)
+    
+    styles = getSampleStyleSheet()
+    
+    # Custom styles
+    title_style = ParagraphStyle(
+        'CustomTitle',
+        parent=styles['Heading1'],
+        fontSize=24,
+        textColor=colors.HexColor('#0891b2'),
+        alignment=TA_CENTER,
+        spaceAfter=30
+    )
+    
+    heading_style = ParagraphStyle(
+        'CustomHeading',
+        parent=styles['Heading2'],
+        fontSize=14,
+        textColor=colors.HexColor('#1e293b'),
+        spaceBefore=20,
+        spaceAfter=10
+    )
+    
+    normal_style = ParagraphStyle(
+        'CustomNormal',
+        parent=styles['Normal'],
+        fontSize=11,
+        textColor=colors.HexColor('#334155'),
+        spaceAfter=5
+    )
+    
+    key_style = ParagraphStyle(
+        'KeyStyle',
+        parent=styles['Normal'],
+        fontSize=9,
+        fontName='Courier',
+        textColor=colors.HexColor('#dc2626'),
+        backColor=colors.HexColor('#fef2f2'),
+        borderPadding=10,
+        spaceAfter=10
+    )
+    
+    warning_style = ParagraphStyle(
+        'WarningStyle',
+        parent=styles['Normal'],
+        fontSize=10,
+        textColor=colors.HexColor('#dc2626'),
+        alignment=TA_CENTER,
+        spaceBefore=20,
+        spaceAfter=20
+    )
+    
+    elements = []
+    
+    # Title
+    elements.append(Paragraph("B2B Intellica", title_style))
+    elements.append(Paragraph("Workspace Credentials", styles['Heading2']))
+    elements.append(Spacer(1, 20))
+    
+    # Warning
+    elements.append(Paragraph(
+        "⚠️ CONFIDENTIAL - Keep this document secure. Your private key cannot be recovered if lost.",
+        warning_style
+    ))
+    elements.append(Spacer(1, 10))
+    
+    # Company Details
+    elements.append(Paragraph("Company Information", heading_style))
+    company_data = [
+        ["Company Name:", tenant_data.get('company_name', 'N/A')],
+        ["Registration Number:", tenant_data.get('registration_no', 'N/A')],
+        ["Industry:", tenant_data.get('industry', 'N/A')],
+        ["Region:", tenant_data.get('region', 'N/A')],
+        ["Created:", datetime.now().strftime("%Y-%m-%d %H:%M:%S")]
+    ]
+    
+    company_table = Table(company_data, colWidths=[150, 300])
+    company_table.setStyle(TableStyle([
+        ('FONTNAME', (0, 0), (0, -1), 'Helvetica-Bold'),
+        ('FONTNAME', (1, 0), (1, -1), 'Helvetica'),
+        ('FONTSIZE', (0, 0), (-1, -1), 11),
+        ('TEXTCOLOR', (0, 0), (0, -1), colors.HexColor('#475569')),
+        ('TEXTCOLOR', (1, 0), (1, -1), colors.HexColor('#1e293b')),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 8),
+        ('TOPPADDING', (0, 0), (-1, -1), 8),
+    ]))
+    elements.append(company_table)
+    elements.append(Spacer(1, 20))
+    
+    # Admin Details
+    elements.append(Paragraph("Administrator Account", heading_style))
+    admin_data = [
+        ["Admin Name:", user_data.get('name', 'N/A')],
+        ["Email:", user_data.get('email', 'N/A')],
+        ["Role:", user_data.get('role', 'admin').upper()],
+    ]
+    
+    admin_table = Table(admin_data, colWidths=[150, 300])
+    admin_table.setStyle(TableStyle([
+        ('FONTNAME', (0, 0), (0, -1), 'Helvetica-Bold'),
+        ('FONTNAME', (1, 0), (1, -1), 'Helvetica'),
+        ('FONTSIZE', (0, 0), (-1, -1), 11),
+        ('TEXTCOLOR', (0, 0), (0, -1), colors.HexColor('#475569')),
+        ('TEXTCOLOR', (1, 0), (1, -1), colors.HexColor('#1e293b')),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 8),
+        ('TOPPADDING', (0, 0), (-1, -1), 8),
+    ]))
+    elements.append(admin_table)
+    elements.append(Spacer(1, 20))
+    
+    # Private Key Section
+    elements.append(Paragraph("🔑 Private Key (Zero-Knowledge Proof Authentication)", heading_style))
+    elements.append(Paragraph(
+        "This key is required to log into your workspace. Store it securely.",
+        normal_style
+    ))
+    elements.append(Spacer(1, 10))
+    
+    # Private key in a box
+    key_box_data = [[private_key]]
+    key_table = Table(key_box_data, colWidths=[450])
+    key_table.setStyle(TableStyle([
+        ('FONTNAME', (0, 0), (-1, -1), 'Courier'),
+        ('FONTSIZE', (0, 0), (-1, -1), 9),
+        ('TEXTCOLOR', (0, 0), (-1, -1), colors.HexColor('#dc2626')),
+        ('BACKGROUND', (0, 0), (-1, -1), colors.HexColor('#fef2f2')),
+        ('BOX', (0, 0), (-1, -1), 1, colors.HexColor('#fecaca')),
+        ('TOPPADDING', (0, 0), (-1, -1), 15),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 15),
+        ('LEFTPADDING', (0, 0), (-1, -1), 10),
+        ('RIGHTPADDING', (0, 0), (-1, -1), 10),
+        ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
+    ]))
+    elements.append(key_table)
+    elements.append(Spacer(1, 30))
+    
+    # How to Login
+    elements.append(Paragraph("How to Login", heading_style))
+    login_steps = [
+        "1. Go to the B2B Intellica login page",
+        "2. Enter your email address",
+        "3. Click the search icon to auto-fill your Registration Number",
+        "4. Click 'Prove Identity'",
+        "5. Enter your Private Key when prompted",
+        "6. Click 'Verify' to access your dashboard"
+    ]
+    for step in login_steps:
+        elements.append(Paragraph(step, normal_style))
+    
+    elements.append(Spacer(1, 30))
+    
+    # Footer
+    footer_style = ParagraphStyle(
+        'FooterStyle',
+        parent=styles['Normal'],
+        fontSize=9,
+        textColor=colors.HexColor('#94a3b8'),
+        alignment=TA_CENTER
+    )
+    elements.append(Paragraph(
+        f"Generated on {datetime.now().strftime('%Y-%m-%d at %H:%M:%S')} | B2B Intellica - Federated BI Platform",
+        footer_style
+    ))
+    
+    doc.build(elements)
+    buffer.seek(0)
+    return buffer
+
 # ============== SCHEDULER ==============
 scheduler = AsyncIOScheduler()
 
