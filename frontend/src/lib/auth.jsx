@@ -38,52 +38,48 @@ export function AuthProvider({ children }) {
 
   /**
    * Restore session from localStorage.
-   * Does NOT call API to validate - trusts localStorage for 6 hours.
-   * Only validates token on actual API calls.
+   * NEVER calls API - only validates locally.
+   * Token validity is checked on actual API calls.
+   * Session stays active for full 6 hours without any server validation.
    */
   const restoreSession = async () => {
     try {
-      // First, try to restore from localStorage (instant, no API call)
+      // Restore from localStorage (instant, no API call)
       const savedUser = localStorage.getItem('b2b-intellica-user');
       const savedTenant = localStorage.getItem('b2b-intellica-tenant');
       const savedTime = localStorage.getItem('b2b-intellica-login-time');
+      const savedToken = localStorage.getItem('b2b-intellica-token');
+      
+      // Check if session data exists
+      if (!savedUser || !savedTenant || !savedToken) {
+        setLoading(false);
+        return;
+      }
       
       // Check if session is still valid (6 hours = 21600000 ms)
       const SESSION_DURATION = 6 * 60 * 60 * 1000; // 6 hours in milliseconds
       const loginTime = savedTime ? parseInt(savedTime) : 0;
       const now = Date.now();
       
-      if (savedUser && savedTenant && (now - loginTime) < SESSION_DURATION) {
-        // Session is valid, restore from localStorage without API call
+      if ((now - loginTime) < SESSION_DURATION) {
+        // Session is valid - restore without any API call
         setUser(JSON.parse(savedUser));
         setTenant(JSON.parse(savedTenant));
-        setLoading(false);
-        return;
-      }
-      
-      // Session expired or no saved data - try to validate with API
-      if (savedUser && savedTenant) {
-        // Try to validate token with a simple API call
-        try {
-          const response = await axios.get(`${API}/user/profile`);
-          setUser(response.data);
-          setTenant(JSON.parse(savedTenant));
-          // Refresh the login time
-          localStorage.setItem('b2b-intellica-login-time', Date.now().toString());
-        } catch (error) {
-          // Only logout on 401/403, keep session for other errors
-          if (error.response && (error.response.status === 401 || error.response.status === 403)) {
-            logout();
-          } else {
-            // Network error or server down - keep the session
-            setUser(JSON.parse(savedUser));
-            setTenant(JSON.parse(savedTenant));
-          }
-        }
+        console.log('Session restored from localStorage (no API call)');
+      } else {
+        // Session expired based on time - clear everything
+        console.log('Session expired after 6 hours');
+        logout();
       }
     } catch (error) {
       console.error('Session restore error:', error);
-      // Don't logout on errors - let user continue
+      // On any error, keep user logged in if they have a token
+      const savedUser = localStorage.getItem('b2b-intellica-user');
+      const savedTenant = localStorage.getItem('b2b-intellica-tenant');
+      if (savedUser && savedTenant) {
+        setUser(JSON.parse(savedUser));
+        setTenant(JSON.parse(savedTenant));
+      }
     } finally {
       setLoading(false);
     }
