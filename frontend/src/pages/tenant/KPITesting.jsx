@@ -70,6 +70,10 @@ export default function KPITesting() {
       case 'Region': return filters.regions || [];
       case 'Brand': return filters.brands || [];
       case 'Zone': return filters.zones || [];
+      case 'Itemcode': return filters.itemcodes || [];
+      case 'ItemName': return filters.itemnames || [];
+      case 'Dealcode': return filters.dealcodes || [];
+      case 'Debname': return filters.debnames || [];
       default: return [];
     }
   };
