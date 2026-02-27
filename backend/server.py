@@ -3111,7 +3111,7 @@ class FederatedTrainConfig(BaseModel):
 
 @api_router.get("/tenant/{tenant_id}/federated/status")
 async def get_federated_status(tenant_id: str, user: dict = Depends(get_current_user)):
-    """Get federated learning status with detailed metrics"""
+    """Get federated learning status with detailed metrics and convergence tracking"""
     await verify_tenant_access(user, tenant_id)
     
     # Global model info
@@ -3149,6 +3149,50 @@ async def get_federated_status(tenant_id: str, user: dict = Depends(get_current_
         p.pop("_id", None)
         history.append(p)
     
+    # Get convergence history for chart visualization
+    convergence_history_docs = await db.convergence_history.find().sort("round_number", 1).limit(50).to_list(50)
+    convergence_history = [
+        {
+            "round": h.get("round_number", 0),
+            "mae": h.get("global_mae", 0),
+            "mape": h.get("global_mape", 0),
+            "participants": h.get("participants", 0)
+        }
+        for h in convergence_history_docs
+    ]
+    
+    # Calculate convergence metrics
+    if len(convergence_history_docs) < 2:
+        convergence = {
+            "converged": False,
+            "convergence_rate": 0,
+            "rounds_to_convergence": None,
+            "trend": "insufficient_data"
+        }
+    else:
+        # Calculate convergence rate (rate of MAE improvement)
+        mae_values = [h.get("global_mae", 0) for h in convergence_history_docs]
+        if len(mae_values) >= 2 and mae_values[0] > 0:
+            improvement_rates = []
+            for i in range(1, len(mae_values)):
+                if mae_values[i-1] > 0:
+                    rate = (mae_values[i-1] - mae_values[i]) / mae_values[i-1]
+                    improvement_rates.append(rate)
+            avg_convergence_rate = np.mean(improvement_rates) if improvement_rates else 0
+        else:
+            avg_convergence_rate = 0
+        
+        # Check if converged
+        recent_deltas = [h.get("mae_delta", 1) for h in convergence_history_docs[-3:]]
+        converged = all(abs(d) < 0.005 for d in recent_deltas) if len(recent_deltas) >= 3 else False
+        
+        convergence = {
+            "converged": converged,
+            "convergence_rate": round(avg_convergence_rate * 100, 2),
+            "rounds_to_convergence": 0 if converged else None,
+            "trend": "converging" if avg_convergence_rate > 0.01 else "stable" if avg_convergence_rate > -0.01 else "diverging"
+        }
+    
     return {
         "global_model": global_model,
         "local_model": local_model,
@@ -3157,7 +3201,9 @@ async def get_federated_status(tenant_id: str, user: dict = Depends(get_current_
             "eligible_for_training": sales_count >= 100,
             "min_samples_required": 100
         },
-        "participation_history": history
+        "participation_history": history,
+        "convergence": convergence,
+        "convergence_history": convergence_history
     }
 
 @api_router.post("/tenant/{tenant_id}/federated/train-local")
