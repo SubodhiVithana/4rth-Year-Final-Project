@@ -114,10 +114,10 @@ client = AsyncIOMotorClient(mongo_url)
 db = client[os.environ['DB_NAME']]
 
 # JWT Configuration for Authentication
-# Tokens expire after 48 hours for user convenience
+# Tokens expire after 6 hours for security
 JWT_SECRET = os.environ.get('JWT_SECRET', 'b2b-intellica-secret-key-2024')
 JWT_ALGORITHM = "HS256"
-JWT_EXPIRATION_HOURS = 48
+JWT_EXPIRATION_HOURS = 6
 
 # Email Configuration - Resend API (Primary)
 # Used for sending OTPs and notifications
