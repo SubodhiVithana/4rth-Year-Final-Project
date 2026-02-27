@@ -431,6 +431,65 @@ export default function FederatedHub() {
 
         {/* Training Configuration Tab */}
         <TabsContent value="training" className="space-y-6">
+          {/* Privacy Budget Explanation Card */}
+          <Card className="bg-slate-900 border-slate-800">
+            <CardHeader>
+              <CardTitle className="text-white flex items-center gap-2">
+                <Shield className="w-5 h-5 text-purple-400" />
+                The Privacy Budget: Epsilon (ε)
+              </CardTitle>
+              <CardDescription>
+                The epsilon slider controls the <strong className="text-white">privacy-accuracy tradeoff</strong>:
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-slate-700">
+                      <th className="text-left py-3 px-4 text-slate-400 font-medium">Epsilon (ε)</th>
+                      <th className="text-left py-3 px-4 text-slate-400 font-medium">Privacy Level</th>
+                      <th className="text-left py-3 px-4 text-slate-400 font-medium">Noise Amount</th>
+                      <th className="text-left py-3 px-4 text-slate-400 font-medium">Accuracy</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr className="border-b border-slate-800 hover:bg-slate-800/50">
+                      <td className="py-3 px-4 font-mono text-purple-400 font-bold">0.1</td>
+                      <td className="py-3 px-4 text-emerald-400">Very High Privacy</td>
+                      <td className="py-3 px-4 text-slate-300">Lots of noise</td>
+                      <td className="py-3 px-4 text-amber-400">Lower accuracy</td>
+                    </tr>
+                    <tr className="border-b border-slate-800 hover:bg-slate-800/50">
+                      <td className="py-3 px-4 font-mono text-purple-400 font-bold">0.5</td>
+                      <td className="py-3 px-4 text-emerald-400">High Privacy</td>
+                      <td className="py-3 px-4 text-slate-300">Moderate noise</td>
+                      <td className="py-3 px-4 text-slate-300">Moderate accuracy</td>
+                    </tr>
+                    <tr className="border-b border-slate-800 hover:bg-slate-800/50">
+                      <td className="py-3 px-4 font-mono text-purple-400 font-bold">1.0</td>
+                      <td className="py-3 px-4 text-cyan-400">Balanced</td>
+                      <td className="py-3 px-4 text-slate-300">Standard noise</td>
+                      <td className="py-3 px-4 text-cyan-400">Good accuracy</td>
+                    </tr>
+                    <tr className="hover:bg-slate-800/50">
+                      <td className="py-3 px-4 font-mono text-purple-400 font-bold">2.0</td>
+                      <td className="py-3 px-4 text-amber-400">Low Privacy</td>
+                      <td className="py-3 px-4 text-slate-300">Little noise</td>
+                      <td className="py-3 px-4 text-emerald-400">High accuracy</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <div className="mt-4 p-3 bg-slate-800 rounded-lg">
+                <p className="text-slate-400 text-sm">
+                  <strong className="text-white">Recommended:</strong> Start with ε = 1.0 for a balanced approach. 
+                  Use lower values (0.1-0.5) for sensitive data, higher values (2.0+) when accuracy is critical.
+                </p>
+              </div>
+            </CardContent>
+          </Card>
+
           <div className="grid lg:grid-cols-2 gap-6">
             {/* Privacy Settings */}
             <Card className="bg-slate-900 border-slate-800">
