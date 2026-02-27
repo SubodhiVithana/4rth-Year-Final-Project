@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useParams } from 'react-router-dom';
 import axios from 'axios';
 import ReactECharts from 'echarts-for-react';
@@ -18,8 +18,10 @@ const API = `${import.meta.env.VITE_BACKEND_URL}/api`;
 
 export default function KPITesting() {
   const { tenantId } = useParams();
+  const isMounted = useRef(true);
   
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
   const [kpiData, setKpiData] = useState(null);
   const [filters, setFilters] = useState(null);
   const [groupAField, setGroupAField] = useState('Region');
@@ -31,22 +33,38 @@ export default function KPITesting() {
   const [results, setResults] = useState(null);
 
   useEffect(() => {
+    isMounted.current = true;
     fetchData();
+    
+    return () => {
+      isMounted.current = false;
+    };
   }, [tenantId]);
 
   const fetchData = async () => {
+    if (!tenantId) return;
+    
     setLoading(true);
+    setError(null);
+    
     try {
-      const [overviewRes, filtersRes] = await Promise.all([
-        axios.get(`${API}/tenant/${tenantId}/overview`),
-        axios.get(`${API}/tenant/${tenantId}/filters`)
-      ]);
+      // Fetch data sequentially to avoid race conditions
+      const overviewRes = await axios.get(`${API}/tenant/${tenantId}/overview`);
+      if (!isMounted.current) return;
       setKpiData(overviewRes.data);
+      
+      const filtersRes = await axios.get(`${API}/tenant/${tenantId}/filters`);
+      if (!isMounted.current) return;
       setFilters(filtersRes.data);
-    } catch (error) {
-      console.error('Failed to fetch data');
+    } catch (err) {
+      console.error('Failed to fetch data:', err);
+      if (isMounted.current) {
+        setError('Failed to load data. Please try again.');
+      }
     } finally {
-      setLoading(false);
+      if (isMounted.current) {
+        setLoading(false);
+      }
     }
   };
 
