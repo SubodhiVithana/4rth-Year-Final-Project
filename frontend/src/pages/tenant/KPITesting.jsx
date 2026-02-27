@@ -113,7 +113,7 @@ export default function KPITesting() {
             <CardDescription>First comparison group</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <Select value={groupAField} onValueChange={setGroupAField}>
+            <Select value={groupAField} onValueChange={(v) => { setGroupAField(v); setGroupAValue(''); }}>
               <SelectTrigger className="bg-slate-800 border-slate-700 text-white">
                 <SelectValue placeholder="Select field" />
               </SelectTrigger>
@@ -121,6 +121,10 @@ export default function KPITesting() {
                 <SelectItem value="Region" className="text-white">Region</SelectItem>
                 <SelectItem value="Brand" className="text-white">Brand</SelectItem>
                 <SelectItem value="Zone" className="text-white">Zone</SelectItem>
+                <SelectItem value="Itemcode" className="text-white">Item Code</SelectItem>
+                <SelectItem value="ItemName" className="text-white">Product Name</SelectItem>
+                <SelectItem value="Dealcode" className="text-white">Dealer Code</SelectItem>
+                <SelectItem value="Debname" className="text-white">Dealer Name</SelectItem>
               </SelectContent>
             </Select>
             <Select value={groupAValue} onValueChange={setGroupAValue}>
