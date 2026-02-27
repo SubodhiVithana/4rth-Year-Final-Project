@@ -200,8 +200,21 @@ export default function KPITesting() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-64">
+      <div className="flex flex-col items-center justify-center h-64 gap-4">
         <Loader2 className="w-8 h-8 animate-spin text-cyan-500" />
+        <p className="text-slate-400">Loading KPI data...</p>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="flex flex-col items-center justify-center h-64 gap-4">
+        <AlertCircle className="w-12 h-12 text-red-500" />
+        <p className="text-red-400">{error}</p>
+        <Button onClick={fetchData} variant="outline" className="border-slate-700 text-white">
+          <RefreshCw className="w-4 h-4 mr-2" />Try Again
+        </Button>
       </div>
     );
   }
