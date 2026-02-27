@@ -16,7 +16,7 @@ import os
 import hashlib
 
 # Base URL from environment - uses public URL
-BASE_URL = os.environ.get('VITE_BACKEND_URL', 'https://sales-intel-test.preview.emergentagent.com')
+BASE_URL = os.environ.get('VITE_BACKEND_URL', 'https://common-hub.preview.emergentagent.com')
 
 # Test credentials from problem statement
 TEST_EMAIL = "b2bintellica.demo@gmail.com"
