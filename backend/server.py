@@ -3598,6 +3598,20 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+@app.on_event("startup")
+async def create_indexes():
+    """Create indexes for better query performance"""
+    try:
+        # Create index on tenant_id for sales_data collection
+        await db.sales_data.create_index("tenant_id")
+        # Compound index for common query patterns
+        await db.sales_data.create_index([("tenant_id", 1), ("Region", 1)])
+        await db.sales_data.create_index([("tenant_id", 1), ("Brand", 1)])
+        await db.sales_data.create_index([("tenant_id", 1), ("Year", 1), ("Month", 1)])
+        logger.info("Database indexes created successfully")
+    except Exception as e:
+        logger.warning(f"Index creation warning: {e}")
+
 @app.on_event("shutdown")
 async def shutdown_db_client():
     client.close()
