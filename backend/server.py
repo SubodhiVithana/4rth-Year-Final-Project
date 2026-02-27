@@ -198,9 +198,28 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-# ============== EMAIL HELPER ==============
+# ==============================================================================
+# EMAIL HELPER FUNCTIONS
+# ==============================================================================
+
 async def send_email_smtp(to_email: str, subject: str, html_content: str) -> dict:
-    """Send email using SMTP as fallback"""
+    """
+    Send email using SMTP protocol (fallback method).
+    
+    This function is used when Resend API fails or is not configured.
+    Supports standard SMTP with TLS encryption.
+    
+    Args:
+        to_email: Recipient email address
+        subject: Email subject line
+        html_content: HTML formatted email body
+        
+    Returns:
+        dict: Status of email sending operation
+            - {"status": "success", "method": "smtp"} on success
+            - {"status": "failed", "error": "..."} on failure
+            - {"status": "no_smtp"} if SMTP not configured
+    """
     if not SMTP_HOST or not SMTP_USER:
         return {"status": "no_smtp", "message": "SMTP not configured"}
     
