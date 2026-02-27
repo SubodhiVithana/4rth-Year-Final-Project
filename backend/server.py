@@ -92,7 +92,14 @@ import numpy as np
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.interval import IntervalTrigger
-import resend
+
+# Resend is optional - works without it for local development
+try:
+    import resend
+    RESEND_AVAILABLE = True
+except ImportError:
+    RESEND_AVAILABLE = False
+    resend = None
 
 # ==============================================================================
 # CONFIGURATION - Environment Variables
