@@ -95,7 +95,7 @@ class TestFiltersEndpoint:
         assert "dealcodes" in data, "Missing 'dealcodes' field - KPI Testing fix not applied"
         assert "debnames" in data, "Missing 'debnames' field - KPI Testing fix not applied"
         
-        print(f"✓ Filters endpoint returns all required fields including new KPI fields")
+        print("✓ Filters endpoint returns all required fields including new KPI fields")
         print(f"  - regions: {len(data.get('regions', []))} items")
         print(f"  - brands: {len(data.get('brands', []))} items")
         print(f"  - zones: {len(data.get('zones', []))} items")
@@ -136,7 +136,7 @@ class TestActivityEndpoint:
         assert "total" in pagination, "Missing 'total' in pagination"
         assert "page" in pagination, "Missing 'page' in pagination"
         
-        print(f"✓ Activity endpoint returns correctly structured response")
+        print("✓ Activity endpoint returns correctly structured response")
         print(f"  - Total logs: {pagination.get('total', 0)}")
         print(f"  - Current page: {pagination.get('page', 1)}")
         print(f"  - Logs returned: {len(data.get('logs', []))}")
@@ -160,7 +160,7 @@ class TestActivityEndpoint:
         assert resp.status_code == 200
         data = resp.json()
         assert "logs" in data
-        print(f"✓ Activity endpoint accepts action_type filter")
+        print("✓ Activity endpoint accepts action_type filter")
 
 
 class TestDrilldownEndpoint:
@@ -190,7 +190,7 @@ class TestDrilldownEndpoint:
         assert "total" in pagination, "Missing 'total' in pagination"
         assert "total_pages" in pagination, "Missing 'total_pages' in pagination"
         
-        print(f"✓ Drill-down /sales/details endpoint works correctly")
+        print("✓ Drill-down /sales/details endpoint works correctly")
         print(f"  - Total records: {pagination.get('total', 0)}")
         print(f"  - Records returned: {len(data.get('data', []))}")
         
@@ -204,7 +204,7 @@ class TestDrilldownEndpoint:
             headers=self.headers
         )
         assert resp.status_code == 200
-        print(f"✓ Drill-down endpoint accepts search filter")
+        print("✓ Drill-down endpoint accepts search filter")
 
 
 class TestUserProfileEndpoint:
@@ -229,7 +229,7 @@ class TestUserProfileEndpoint:
         assert resp.status_code in [200, 201, 404, 405], f"Unexpected status: {resp.status_code}"
         
         if resp.status_code in [200, 201]:
-            print(f"✓ User profile update endpoint works")
+            print("✓ User profile update endpoint works")
         else:
             print(f"⚠ User profile update endpoint returned {resp.status_code} - may need review")
 

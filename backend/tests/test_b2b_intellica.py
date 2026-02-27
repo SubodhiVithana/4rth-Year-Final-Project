@@ -57,7 +57,7 @@ class TestLookupRegNo:
             "email": "nonexistent@nowhere.com"
         })
         assert response.status_code == 404
-        print(f"✓ Non-existent email returns 404 correctly")
+        print("✓ Non-existent email returns 404 correctly")
     
     def test_lookup_regno_invalid_email_format(self):
         """Test lookup with invalid email format"""
@@ -65,7 +65,7 @@ class TestLookupRegNo:
             "email": "not-an-email"
         })
         assert response.status_code == 422  # Pydantic validation error
-        print(f"✓ Invalid email format returns 422 correctly")
+        print("✓ Invalid email format returns 422 correctly")
 
 
 class TestZKPAuthFlow:
@@ -91,7 +91,7 @@ class TestZKPAuthFlow:
             "registration_no": "WRONG_REGNO"
         })
         assert response.status_code == 404
-        print(f"✓ Wrong regno returns 404 correctly")
+        print("✓ Wrong regno returns 404 correctly")
     
     def test_get_challenge_wrong_email(self):
         """Test challenge request with wrong email"""
@@ -100,7 +100,7 @@ class TestZKPAuthFlow:
             "registration_no": TEST_REGNO
         })
         assert response.status_code == 404
-        print(f"✓ Wrong email returns 404 correctly")
+        print("✓ Wrong email returns 404 correctly")
     
     def test_full_login_flow(self):
         """Test complete ZKP login flow: challenge -> verify"""
@@ -151,7 +151,7 @@ class TestZKPAuthFlow:
             "proof": "wrong_proof_value_123"
         })
         assert verify_response.status_code == 401
-        print(f"✓ Invalid proof correctly rejected with 401")
+        print("✓ Invalid proof correctly rejected with 401")
 
 
 class TestSignupFlow:
@@ -202,7 +202,7 @@ class TestSignupFlow:
         })
         assert response.status_code == 400
         assert "already registered" in response.json()["detail"].lower()
-        print(f"✓ Duplicate email correctly rejected")
+        print("✓ Duplicate email correctly rejected")
 
 
 class TestTenantIsolation:
@@ -243,7 +243,7 @@ class TestTenantIsolation:
         assert response.status_code == 200
         data = response.json()
         assert "kpis" in data
-        print(f"✓ User can access own tenant overview")
+        print("✓ User can access own tenant overview")
     
     def test_tenant_access_other_tenant_blocked(self, auth_token_and_tenant):
         """Test user cannot access other tenant's data"""
@@ -255,7 +255,7 @@ class TestTenantIsolation:
         response = requests.get(f"{BASE_URL}/api/tenant/{fake_tenant_id}/overview", headers=headers)
         assert response.status_code == 403
         assert "access denied" in response.json()["detail"].lower()
-        print(f"✓ Access to other tenant correctly blocked with 403")
+        print("✓ Access to other tenant correctly blocked with 403")
 
 
 class TestMLEndpoints:
@@ -291,7 +291,7 @@ class TestMLEndpoints:
         # May return 400 if not enough data, which is valid
         if response.status_code == 400:
             assert "not enough data" in response.json()["detail"].lower()
-            print(f"✓ Analyze dataset correctly returns 400 when insufficient data")
+            print("✓ Analyze dataset correctly returns 400 when insufficient data")
         else:
             assert response.status_code == 200
             data = response.json()
@@ -344,7 +344,7 @@ class TestReportsEndpoints:
         response = requests.get(f"{BASE_URL}/api/tenant/{tenant_id}/reports/download/csv", headers=headers)
         assert response.status_code == 200
         assert "text/csv" in response.headers.get("content-type", "")
-        print(f"✓ CSV download working")
+        print("✓ CSV download working")
     
     def test_download_pdf_report(self, auth_token_and_tenant):
         """Test PDF report download"""
@@ -354,7 +354,7 @@ class TestReportsEndpoints:
         response = requests.get(f"{BASE_URL}/api/tenant/{tenant_id}/reports/download/pdf", headers=headers)
         assert response.status_code == 200
         assert "application/pdf" in response.headers.get("content-type", "")
-        print(f"✓ PDF download working")
+        print("✓ PDF download working")
 
 
 class TestCommonDashboardEndpoints:
@@ -396,7 +396,7 @@ class TestCommonDashboardEndpoints:
         data = response.json()
         assert "model" in data
         assert "forecast" in data
-        print(f"✓ Global forecast returned")
+        print("✓ Global forecast returned")
     
     def test_platform_health(self, auth_token):
         """Test platform health endpoint"""
@@ -430,7 +430,7 @@ class TestRecoveryFlow:
             "email": "unregistered@nowhere.com"
         })
         assert response.status_code == 404
-        print(f"✓ Unregistered email recovery correctly rejected")
+        print("✓ Unregistered email recovery correctly rejected")
 
 
 if __name__ == "__main__":
