@@ -123,7 +123,7 @@ JWT_EXPIRATION_HOURS = 48
 # Used for sending OTPs and notifications
 RESEND_API_KEY = os.environ.get('RESEND_API_KEY', '')
 SENDER_EMAIL = os.environ.get('SENDER_EMAIL', 'onboarding@resend.dev')
-if RESEND_API_KEY:
+if RESEND_API_KEY and RESEND_AVAILABLE and resend:
     resend.api_key = RESEND_API_KEY
 
 # Email Configuration - SMTP (Fallback)
