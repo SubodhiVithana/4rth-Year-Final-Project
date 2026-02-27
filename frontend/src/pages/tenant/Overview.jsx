@@ -167,6 +167,22 @@ export default function Overview() {
         <div className="flex gap-3">
           <Button 
             variant="outline" 
+            className="border-slate-600 text-slate-300 hover:bg-slate-800"
+            onClick={() => navigate('/network-hub')}
+          >
+            <MapPin className="w-4 h-4 mr-2" />
+            Network Hub
+          </Button>
+          <Button 
+            variant="outline" 
+            className="border-slate-600 text-slate-300 hover:bg-slate-800"
+            onClick={() => navigate('/common-hub')}
+          >
+            <BarChart3 className="w-4 h-4 mr-2" />
+            Common Hub
+          </Button>
+          <Button 
+            variant="outline" 
             className="border-slate-700 text-white"
             onClick={() => navigate(`/tenant/${tenantId}/upload`)}
           >
