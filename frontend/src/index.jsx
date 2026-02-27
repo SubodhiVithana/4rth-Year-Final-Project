@@ -16,20 +16,56 @@ import "@/index.css";
 import App from "@/App.jsx";
 
 /**
- * Global Axios Error Interceptor
+ * Global Axios Request Interceptor
+ * 
+ * Ensures token is always attached to requests from localStorage.
+ * This prevents session loss during page navigation or uploads.
+ */
+axios.interceptors.request.use(
+  (config) => {
+    // Always get fresh token from localStorage
+    const token = localStorage.getItem('b2b-intellica-token');
+    if (token) {
+      config.headers['Authorization'] = `Bearer ${token}`;
+    }
+    return config;
+  },
+  (error) => Promise.reject(error)
+);
+
+/**
+ * Global Axios Response Interceptor
  * 
  * Handles API errors gracefully without disrupting the user experience.
- * - Network errors: Shows temporary error, doesn't logout
- * - 401/403: Triggers logout (handled by auth context)
- * - 5xx errors: Server issues, doesn't logout
+ * - Network errors: Keeps session, shows temporary error
+ * - 401 (Token expired): This is the ONLY case that should logout
+ * - 403 (Access denied): Does NOT logout - just shows error
+ * - 5xx errors: Server issues, keeps session
+ * - Upload errors: Never logout during uploads
  */
 axios.interceptors.response.use(
   (response) => response,
   (error) => {
-    // Don't throw error for network issues during initial load
+    // Network error - keep session
     if (!error.response) {
       console.warn('Network error or server unreachable:', error.message);
+      return Promise.reject(error);
     }
+    
+    // Only logout on 401 with explicit token expiry message
+    if (error.response.status === 401) {
+      const errorDetail = error.response.data?.detail || '';
+      // Only clear token if it's actually expired or invalid
+      if (errorDetail.includes('expired') || errorDetail.includes('Invalid token')) {
+        console.log('Token expired - clearing session');
+        localStorage.removeItem('b2b-intellica-token');
+        localStorage.removeItem('b2b-intellica-user');
+        localStorage.removeItem('b2b-intellica-tenant');
+        localStorage.removeItem('b2b-intellica-login-time');
+      }
+    }
+    
+    // For all other errors (403, 500, etc.), keep the session
     return Promise.reject(error);
   }
 );
