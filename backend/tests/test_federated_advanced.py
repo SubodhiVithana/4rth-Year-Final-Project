@@ -107,7 +107,7 @@ class TestFederatedStatus:
         )
         
         assert response.status_code == 200, f"Expected 200, got {response.status_code}"
-        print(f"✓ Federated status endpoint returns 200")
+        print("✓ Federated status endpoint returns 200")
     
     def test_federated_status_contains_global_model(self, auth_context, auth_headers):
         """Test that status includes global model information"""
@@ -205,7 +205,7 @@ class TestTrainLocalWithDP:
         else:
             # If there's enough data, it should succeed
             assert response.status_code == 200
-            print(f"✓ Train-local succeeded (tenant has sufficient data)")
+            print("✓ Train-local succeeded (tenant has sufficient data)")
     
     def test_train_local_accepts_privacy_budget_param(self, auth_context, auth_headers):
         """Test that train-local accepts privacy_budget parameter"""
@@ -239,7 +239,7 @@ class TestTrainLocalWithDP:
         )
         
         assert response.status_code in [200, 400], f"Unexpected status: {response.status_code}"
-        print(f"✓ Train-local accepts include_in_global parameter")
+        print("✓ Train-local accepts include_in_global parameter")
 
 
 # ============== FEDERATED JOIN WITH AGGREGATION CONFIG TESTS ==============
@@ -265,7 +265,7 @@ class TestFederatedJoin:
         else:
             # If model was already trained, it should work
             assert response.status_code == 200
-            print(f"✓ Join succeeded (model was ready)")
+            print("✓ Join succeeded (model was ready)")
     
     def test_join_accepts_aggregation_method_param(self, auth_context, auth_headers):
         """Test that join accepts aggregation_method parameter"""
@@ -281,7 +281,7 @@ class TestFederatedJoin:
         
         # Either 200 (success) or 400 (no trained model) are valid
         assert response.status_code in [200, 400], f"Unexpected status: {response.status_code}"
-        print(f"✓ Join accepts aggregation_method parameter")
+        print("✓ Join accepts aggregation_method parameter")
     
     def test_join_accepts_weight_by_param(self, auth_context, auth_headers):
         """Test that join accepts weight_by parameter"""
@@ -296,7 +296,7 @@ class TestFederatedJoin:
         )
         
         assert response.status_code in [200, 400], f"Unexpected status: {response.status_code}"
-        print(f"✓ Join accepts weight_by parameter")
+        print("✓ Join accepts weight_by parameter")
 
 
 # ============== CONVERGENCE ENDPOINT TESTS ==============
@@ -314,7 +314,7 @@ class TestConvergenceEndpoint:
         )
         
         assert response.status_code == 200, f"Expected 200, got {response.status_code}"
-        print(f"✓ Convergence endpoint returns 200")
+        print("✓ Convergence endpoint returns 200")
     
     def test_convergence_contains_status(self, auth_context, auth_headers):
         """Test that convergence includes convergence_status"""
@@ -371,7 +371,7 @@ class TestPrivacyReport:
         )
         
         assert response.status_code == 200, f"Expected 200, got {response.status_code}"
-        print(f"✓ Privacy report endpoint returns 200")
+        print("✓ Privacy report endpoint returns 200")
     
     def test_privacy_report_contains_current_model(self, auth_context, auth_headers):
         """Test that privacy report includes current model privacy settings"""
@@ -443,7 +443,7 @@ class TestCollaborationStatus:
         )
         
         assert response.status_code == 200, f"Expected 200, got {response.status_code}"
-        print(f"✓ Collaboration status endpoint returns 200")
+        print("✓ Collaboration status endpoint returns 200")
     
     def test_collaboration_status_contains_online_users(self, auth_context, auth_headers):
         """Test that collaboration status includes online users"""
