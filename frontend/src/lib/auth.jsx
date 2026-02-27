@@ -1,3 +1,19 @@
+/**
+ * =============================================================================
+ * AUTHENTICATION CONTEXT
+ * =============================================================================
+ * 
+ * Manages user authentication state and ZKP-based login functionality.
+ * 
+ * Features:
+ *   - Token-based authentication with localStorage persistence
+ *   - Zero-Knowledge Proof (ZKP) simulation for secure login
+ *   - Automatic token refresh on page load
+ *   - Graceful error handling (doesn't logout on temporary failures)
+ * 
+ * =============================================================================
+ */
+
 import { createContext, useContext, useState, useEffect } from 'react';
 import axios from 'axios';
 
@@ -20,6 +36,10 @@ export function AuthProvider({ children }) {
     }
   }, [token]);
 
+  /**
+   * Fetch user profile to validate token and restore session.
+   * Only logs out on 401 (unauthorized) - other errors are temporary.
+   */
   const fetchUserProfile = async () => {
     try {
       const response = await axios.get(`${API}/user/profile`);
@@ -32,45 +52,77 @@ export function AuthProvider({ children }) {
       }
     } catch (error) {
       console.error('Failed to fetch profile:', error);
-      logout();
+      
+      // Only logout on authentication errors (401, 403)
+      // Don't logout on network errors or server errors (they might be temporary)
+      if (error.response && (error.response.status === 401 || error.response.status === 403)) {
+        console.log('Token expired or invalid, logging out');
+        logout();
+      } else {
+        // For other errors, try to restore from localStorage
+        const savedUser = localStorage.getItem('b2b-intellica-user');
+        const savedTenant = localStorage.getItem('b2b-intellica-tenant');
+        if (savedUser) {
+          setUser(JSON.parse(savedUser));
+        }
+        if (savedTenant) {
+          setTenant(JSON.parse(savedTenant));
+        }
+        console.log('Restored session from localStorage due to temporary error');
+      }
     } finally {
       setLoading(false);
     }
   };
 
+  /**
+   * Login user with authentication data from ZKP verification.
+   * Stores credentials in localStorage for session persistence.
+   */
   const login = async (authData) => {
     setToken(authData.token);
     setUser(authData.user);
     setTenant(authData.tenant);
     localStorage.setItem('b2b-intellica-token', authData.token);
+    localStorage.setItem('b2b-intellica-user', JSON.stringify(authData.user));
     localStorage.setItem('b2b-intellica-tenant', JSON.stringify(authData.tenant));
     axios.defaults.headers.common['Authorization'] = `Bearer ${authData.token}`;
   };
 
+  /**
+   * Logout user and clear all stored credentials.
+   */
   const logout = () => {
     setToken(null);
     setUser(null);
     setTenant(null);
     localStorage.removeItem('b2b-intellica-token');
+    localStorage.removeItem('b2b-intellica-user');
     localStorage.removeItem('b2b-intellica-tenant');
     delete axios.defaults.headers.common['Authorization'];
   };
 
-  // ZKP helper - generate proof from private key using SHA256
+  /**
+   * Generate ZKP proof from private key.
+   * Uses SHA256 hashing to simulate zero-knowledge proof.
+   * 
+   * @param {string} challenge - Random challenge from server
+   * @param {string} privateKey - User's private key
+   * @returns {string} 32-character proof string
+   */
   const generateProof = (challenge, privateKey) => {
-    // Simulated ZKP proof generation using SHA256
     const publicKey = sha256(privateKey);
     return sha256(challenge + publicKey).substring(0, 32);
   };
 
-  // SHA256 implementation that matches backend hashlib.sha256
+  /**
+   * SHA256 implementation that matches backend hashlib.sha256.
+   * Pure JavaScript implementation for browser compatibility.
+   */
   const sha256 = (str) => {
-    // Simple SHA256 implementation for browser
     const encoder = new TextEncoder();
     const data = encoder.encode(str);
     
-    // Use SubtleCrypto if available, otherwise fallback
-    // For sync operation, we use a JS implementation
     const rotateRight = (n, x) => (x >>> n) | (x << (32 - n));
     const ch = (x, y, z) => (x & y) ^ (~x & z);
     const maj = (x, y, z) => (x & y) ^ (x & z) ^ (y & z);
