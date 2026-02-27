@@ -3456,13 +3456,30 @@ async def get_tenant_users(tenant_id: str, user: dict = Depends(get_current_user
 
 @api_router.get("/")
 async def root():
-    return {"message": "B2B Intellica API", "version": "2.0.0"}
+    return {"message": "B2B Intellica API", "version": "2.1.0"}
 
 @api_router.get("/health")
 async def health():
     return {"status": "healthy"}
 
+# Include main API router
 app.include_router(api_router)
+
+# ============== MODULAR ROUTERS ==============
+# Import and include modular routers for advanced features
+try:
+    from routes.federated import router as federated_router_v2
+    from routes.realtime import router as realtime_router
+    
+    # Include advanced federated learning router (v2 with enhanced features)
+    app.include_router(federated_router_v2)
+    
+    # Include real-time collaboration router
+    app.include_router(realtime_router)
+    
+    logger.info("Modular routers loaded: federated_v2, realtime")
+except ImportError as e:
+    logger.warning(f"Could not load modular routers: {e}")
 
 app.add_middleware(
     CORSMiddleware,
