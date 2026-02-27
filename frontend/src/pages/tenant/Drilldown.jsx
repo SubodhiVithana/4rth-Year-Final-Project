@@ -6,8 +6,9 @@ import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../components/ui/table';
-import { Search, Download, Filter, X, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Search, Download, Filter, X, ChevronLeft, ChevronRight, Loader2, Database, AlertCircle } from 'lucide-react';
 import { toast } from 'sonner';
+import { Alert, AlertDescription } from '../../components/ui/alert';
 
 const API = `${import.meta.env.VITE_BACKEND_URL}/api`;
 
@@ -18,6 +19,7 @@ export default function Drilldown() {
   const [data, setData] = useState([]);
   const [filters, setFilters] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
   const [pagination, setPagination] = useState({ page: 1, total: 0, total_pages: 0 });
   
   const [region, setRegion] = useState(searchParams.get('region') || '');
@@ -39,12 +41,13 @@ export default function Drilldown() {
       const response = await axios.get(`${API}/tenant/${tenantId}/filters`);
       setFilters(response.data);
     } catch (error) {
-      console.error('Failed to fetch filters');
+      console.error('Failed to fetch filters:', error);
     }
   };
 
   const fetchData = async () => {
     setLoading(true);
+    setError(null);
     try {
       const params = new URLSearchParams();
       params.append('page', pagination.page);
@@ -56,14 +59,16 @@ export default function Drilldown() {
       if (search) params.append('search', search);
 
       const response = await axios.get(`${API}/tenant/${tenantId}/sales/details?${params}`);
-      setData(response.data.data);
+      setData(response.data.data || []);
       setPagination(prev => ({
         ...prev,
-        total: response.data.pagination.total,
-        total_pages: response.data.pagination.total_pages
+        total: response.data.pagination?.total || 0,
+        total_pages: response.data.pagination?.total_pages || 0
       }));
     } catch (error) {
-      toast.error('Failed to fetch data');
+      console.error('Failed to fetch data:', error);
+      setError('Failed to load data. Please try again.');
+      setData([]);
     } finally {
       setLoading(false);
     }
@@ -93,7 +98,7 @@ export default function Drilldown() {
       link.remove();
       toast.success('Downloaded CSV');
     } catch (error) {
-      toast.error('Download failed');
+      toast.error('Download failed - no data available');
     }
   };
 
@@ -111,7 +116,7 @@ export default function Drilldown() {
       link.remove();
       toast.success('Downloaded PDF');
     } catch (error) {
-      toast.error('Download failed');
+      toast.error('Download failed - no data available');
     }
   };
 
@@ -152,7 +157,7 @@ export default function Drilldown() {
                 <SelectValue placeholder="Region" />
               </SelectTrigger>
               <SelectContent className="bg-slate-800 border-slate-700">
-                <SelectItem value="" className="text-white">All Regions</SelectItem>
+                <SelectItem value="all" className="text-white">All Regions</SelectItem>
                 {filters?.regions?.map(r => (
                   <SelectItem key={r} value={r} className="text-white">{r}</SelectItem>
                 ))}
@@ -163,7 +168,7 @@ export default function Drilldown() {
                 <SelectValue placeholder="Brand" />
               </SelectTrigger>
               <SelectContent className="bg-slate-800 border-slate-700">
-                <SelectItem value="" className="text-white">All Brands</SelectItem>
+                <SelectItem value="all" className="text-white">All Brands</SelectItem>
                 {filters?.brands?.map(b => (
                   <SelectItem key={b} value={b} className="text-white">{b}</SelectItem>
                 ))}
@@ -174,7 +179,7 @@ export default function Drilldown() {
                 <SelectValue placeholder="Zone" />
               </SelectTrigger>
               <SelectContent className="bg-slate-800 border-slate-700">
-                <SelectItem value="" className="text-white">All Zones</SelectItem>
+                <SelectItem value="all" className="text-white">All Zones</SelectItem>
                 {filters?.zones?.map(z => (
                   <SelectItem key={z} value={z} className="text-white">{z}</SelectItem>
                 ))}
@@ -185,7 +190,7 @@ export default function Drilldown() {
                 <SelectValue placeholder="Year" />
               </SelectTrigger>
               <SelectContent className="bg-slate-800 border-slate-700">
-                <SelectItem value="" className="text-white">All Years</SelectItem>
+                <SelectItem value="all" className="text-white">All Years</SelectItem>
                 {filters?.years?.map(y => (
                   <SelectItem key={y} value={String(y)} className="text-white">{y}</SelectItem>
                 ))}
@@ -205,6 +210,14 @@ export default function Drilldown() {
           <span className="text-white font-bold ml-2">{pagination.total.toLocaleString()}</span>
         </div>
       </div>
+
+      {/* Error Message */}
+      {error && (
+        <Alert className="bg-red-950/30 border-red-500/30">
+          <AlertCircle className="h-4 w-4 text-red-500" />
+          <AlertDescription className="text-red-300">{error}</AlertDescription>
+        </Alert>
+      )}
 
       {/* Data Table */}
       <Card className="bg-slate-900 border-slate-800">
@@ -228,14 +241,24 @@ export default function Drilldown() {
               <TableBody>
                 {loading ? (
                   <TableRow>
-                    <TableCell colSpan={10} className="text-center py-8 text-slate-500">
-                      Loading...
+                    <TableCell colSpan={10} className="text-center py-16">
+                      <Loader2 className="w-8 h-8 animate-spin mx-auto text-cyan-500 mb-2" />
+                      <span className="text-slate-500">Loading data...</span>
                     </TableCell>
                   </TableRow>
                 ) : data.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={10} className="text-center py-8 text-slate-500">
-                      No data found
+                    <TableCell colSpan={10} className="text-center py-16">
+                      <Database className="w-12 h-12 mx-auto text-slate-600 mb-4" />
+                      <p className="text-slate-400 text-lg font-medium mb-2">No Data Available</p>
+                      <p className="text-slate-500 text-sm">Upload your sales data to see analytics here</p>
+                      <Button 
+                        variant="outline" 
+                        className="mt-4 border-cyan-500 text-cyan-400"
+                        onClick={() => window.location.href = `/tenant/${tenantId}/upload`}
+                      >
+                        Upload Data
+                      </Button>
                     </TableCell>
                   </TableRow>
                 ) : (
@@ -259,31 +282,33 @@ export default function Drilldown() {
           </div>
 
           {/* Pagination */}
-          <div className="flex items-center justify-between p-4 border-t border-slate-800">
-            <p className="text-slate-400 text-sm">
-              Page {pagination.page} of {pagination.total_pages}
-            </p>
-            <div className="flex gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={pagination.page <= 1}
-                onClick={() => setPagination(p => ({ ...p, page: p.page - 1 }))}
-                className="border-slate-700 text-white"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={pagination.page >= pagination.total_pages}
-                onClick={() => setPagination(p => ({ ...p, page: p.page + 1 }))}
-                className="border-slate-700 text-white"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </Button>
+          {pagination.total_pages > 0 && (
+            <div className="flex items-center justify-between p-4 border-t border-slate-800">
+              <p className="text-slate-400 text-sm">
+                Page {pagination.page} of {pagination.total_pages}
+              </p>
+              <div className="flex gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={pagination.page <= 1}
+                  onClick={() => setPagination(p => ({ ...p, page: p.page - 1 }))}
+                  className="border-slate-700 text-white"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={pagination.page >= pagination.total_pages}
+                  onClick={() => setPagination(p => ({ ...p, page: p.page + 1 }))}
+                  className="border-slate-700 text-white"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </Button>
+              </div>
             </div>
-          </div>
+          )}
         </CardContent>
       </Card>
     </div>
