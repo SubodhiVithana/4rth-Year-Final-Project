@@ -6,7 +6,7 @@ import { Button } from '../../components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/select';
 import { 
   History, LogIn, Upload, LineChart, Boxes, TestTube, FileText, Globe, 
-  RefreshCw, ChevronLeft, ChevronRight, Loader2, Clock, Activity
+  RefreshCw, ChevronLeft, ChevronRight, Loader2, Clock, Activity as ActivityIcon
 } from 'lucide-react';
 import { toast } from 'sonner';
 
