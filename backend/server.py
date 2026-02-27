@@ -1,3 +1,54 @@
+"""
+================================================================================
+B2B INTELLICA - FEDERATED BUSINESS INTELLIGENCE PLATFORM
+================================================================================
+
+Project: B2B Intellica Research Application
+Purpose: Federated BI Platform for Sri Lankan Manufacturing Companies
+Version: 2.0.0
+
+Description:
+    This is the main backend server for B2B Intellica, a research-grade
+    federated business intelligence platform. It provides:
+    
+    - Zero-Knowledge Proof (ZKP) based authentication simulation
+    - Multi-tenant data isolation with strict security
+    - Machine Learning forecasting (Prophet, ARIMA, XGBoost, etc.)
+    - Experiment tracking for ML research
+    - Federated learning simulation for privacy-preserving analytics
+    - Real-time collaboration via WebSocket
+    - Comprehensive reporting (PDF, CSV, Excel)
+
+Architecture:
+    - Framework: FastAPI (async Python web framework)
+    - Database: MongoDB with Motor (async driver)
+    - Authentication: JWT tokens with 48-hour expiry
+    - Email: Resend API with SMTP fallback
+    - ML Libraries: statsmodels, scikit-learn, mlxtend
+
+Key Modules:
+    1. Authentication (/api/auth/*) - ZKP login, signup, password recovery
+    2. Tenant Dashboard (/api/tenant/{id}/*) - Tenant-specific operations
+    3. ML Training (/api/tenant/{id}/ml/*) - Model training and forecasting
+    4. Experiments (/api/tenant/{id}/experiments/*) - Research experiment tracking
+    5. Federated Learning (/api/tenant/{id}/federated/*) - Privacy-preserving ML
+    6. Reports (/api/tenant/{id}/reports/*) - Report generation and export
+
+Database Collections:
+    - tenants: Company/organization data
+    - users: User accounts with public keys
+    - sales_data: Uploaded sales records
+    - training_history: ML training logs
+    - experiments: Experiment tracking data
+    - reports: Generated reports
+    - otps: One-time passwords for recovery
+
+================================================================================
+"""
+
+# ==============================================================================
+# IMPORTS - Core Python Libraries
+# ==============================================================================
 from fastapi import FastAPI, APIRouter, HTTPException, Depends, UploadFile, File, Query, BackgroundTasks, WebSocket, WebSocketDisconnect
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from dotenv import load_dotenv
@@ -21,6 +72,10 @@ import base64
 import smtplib
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
+
+# ==============================================================================
+# IMPORTS - PDF Generation
+# ==============================================================================
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import letter, A4
 from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer, Image
@@ -28,6 +83,10 @@ from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib.units import inch
 from reportlab.lib.enums import TA_CENTER, TA_LEFT
 from fastapi.responses import StreamingResponse
+
+# ==============================================================================
+# IMPORTS - Data Science & ML Libraries
+# ==============================================================================
 import pandas as pd
 import numpy as np
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
@@ -35,64 +94,108 @@ from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.interval import IntervalTrigger
 import resend
 
+# ==============================================================================
+# CONFIGURATION - Environment Variables
+# ==============================================================================
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
 
-# MongoDB connection
+# Database Configuration
+# MongoDB connection string - supports both local and Atlas
 mongo_url = os.environ['MONGO_URL']
 client = AsyncIOMotorClient(mongo_url)
 db = client[os.environ['DB_NAME']]
 
-# JWT Config
+# JWT Configuration for Authentication
+# Tokens expire after 48 hours for user convenience
 JWT_SECRET = os.environ.get('JWT_SECRET', 'b2b-intellica-secret-key-2024')
 JWT_ALGORITHM = "HS256"
-JWT_EXPIRATION_HOURS = 48  # Token expires in 48 hours
+JWT_EXPIRATION_HOURS = 48
 
-# Resend Email Config
+# Email Configuration - Resend API (Primary)
+# Used for sending OTPs and notifications
 RESEND_API_KEY = os.environ.get('RESEND_API_KEY', '')
 SENDER_EMAIL = os.environ.get('SENDER_EMAIL', 'onboarding@resend.dev')
 if RESEND_API_KEY:
     resend.api_key = RESEND_API_KEY
 
-# SMTP Fallback Config
+# Email Configuration - SMTP (Fallback)
+# Used when Resend fails or is not configured
 SMTP_HOST = os.environ.get('SMTP_HOST', '')
 SMTP_PORT = int(os.environ.get('SMTP_PORT', '587'))
 SMTP_USER = os.environ.get('SMTP_USER', '')
 SMTP_PASS = os.environ.get('SMTP_PASS', '')
 SMTP_FROM = os.environ.get('SMTP_FROM', '')
 
-# Create the main app
-app = FastAPI(title="B2B Intellica API")
+# ==============================================================================
+# APPLICATION INITIALIZATION
+# ==============================================================================
+
+# Create FastAPI application instance
+app = FastAPI(
+    title="B2B Intellica API",
+    description="Federated Business Intelligence Platform for Manufacturing",
+    version="2.0.0"
+)
+
+# API Router with /api prefix for all endpoints
 api_router = APIRouter(prefix="/api")
+
+# HTTP Bearer security scheme for JWT authentication
 security = HTTPBearer()
 
-# WebSocket connection manager for real-time updates
+# ==============================================================================
+# WEBSOCKET CONNECTION MANAGER
+# ==============================================================================
 class ConnectionManager:
+    """
+    Manages WebSocket connections for real-time updates.
+    
+    Each tenant has their own list of connected clients.
+    Messages are broadcast to all connected users of a tenant.
+    
+    Usage:
+        - Connect: await ws_manager.connect(websocket, tenant_id)
+        - Broadcast: await ws_manager.broadcast_to_tenant(tenant_id, message)
+        - Disconnect: ws_manager.disconnect(websocket, tenant_id)
+    """
+    
     def __init__(self):
+        # Dictionary mapping tenant_id to list of WebSocket connections
         self.active_connections: Dict[str, List[WebSocket]] = {}
     
     async def connect(self, websocket: WebSocket, tenant_id: str):
+        """Accept a new WebSocket connection and add to tenant's connection list."""
         await websocket.accept()
         if tenant_id not in self.active_connections:
             self.active_connections[tenant_id] = []
         self.active_connections[tenant_id].append(websocket)
     
     def disconnect(self, websocket: WebSocket, tenant_id: str):
+        """Remove a WebSocket connection from tenant's list."""
         if tenant_id in self.active_connections:
             self.active_connections[tenant_id].remove(websocket)
     
     async def broadcast_to_tenant(self, tenant_id: str, message: dict):
+        """Send a message to all connected clients of a tenant."""
         if tenant_id in self.active_connections:
             for connection in self.active_connections[tenant_id]:
                 try:
                     await connection.send_json(message)
                 except Exception:
+                    # Connection may have closed, ignore errors
                     pass
 
+# Global WebSocket manager instance
 ws_manager = ConnectionManager()
 
-# Configure logging
-logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
+# ==============================================================================
+# LOGGING CONFIGURATION
+# ==============================================================================
+logging.basicConfig(
+    level=logging.INFO, 
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+)
 logger = logging.getLogger(__name__)
 
 # ============== EMAIL HELPER ==============
