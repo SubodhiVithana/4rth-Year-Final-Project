@@ -148,35 +148,11 @@ export default function AuthPortal() {
 
     setSignupLoading(true);
     try {
-      // Call the PDF download endpoint directly - it creates the user and returns PDF
-      const response = await axios.post(`${API}/auth/signup/download-credentials`, signupData, {
-        responseType: 'blob'
-      });
-      
-      // Get registration number from response headers or filename
-      const contentDisposition = response.headers['content-disposition'];
-      const filenameMatch = contentDisposition?.match(/filename=(.+\.pdf)/);
-      const filename = filenameMatch ? filenameMatch[1] : 'B2B_Intellica_Credentials.pdf';
-      
-      // Create download link for PDF
-      const blob = new Blob([response.data], { type: 'application/pdf' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-      
-      toast.success('Workspace created! PDF credentials downloaded.');
-      
-      // Show success message and redirect to login
+      // Use standard signup endpoint
+      const response = await axios.post(`${API}/auth/signup`, signupData);
+      setSignupResult(response.data);
       setShowSignupSuccess(true);
-      setSignupResult({ 
-        pdfDownloaded: true,
-        message: 'Your credentials PDF has been downloaded. Please save it securely and use it to log in.'
-      });
+      toast.success('Workspace created successfully!');
     } catch (error) {
       toast.error(error.response?.data?.detail || 'Signup failed');
     } finally {
