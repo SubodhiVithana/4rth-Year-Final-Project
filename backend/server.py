@@ -1163,19 +1163,29 @@ async def get_sales_details(
 
 @api_router.get("/tenant/{tenant_id}/filters")
 async def get_filter_options(tenant_id: str, user: dict = Depends(get_current_user)):
-    """Get available filter options for drill-down"""
+    """Get available filter options for drill-down and A/B testing"""
     await verify_tenant_access(user, tenant_id)
     
     regions = await db.sales_data.distinct("Region", {"tenant_id": tenant_id})
     brands = await db.sales_data.distinct("Brand", {"tenant_id": tenant_id})
     zones = await db.sales_data.distinct("Zone", {"tenant_id": tenant_id})
     years = await db.sales_data.distinct("Year", {"tenant_id": tenant_id})
+    # Add Itemcode and ItemName for product comparison
+    itemcodes = await db.sales_data.distinct("Itemcode", {"tenant_id": tenant_id})
+    itemnames = await db.sales_data.distinct("ItemName", {"tenant_id": tenant_id})
+    # Add Dealcode and Debname for dealer comparison
+    dealcodes = await db.sales_data.distinct("Dealcode", {"tenant_id": tenant_id})
+    debnames = await db.sales_data.distinct("Debname", {"tenant_id": tenant_id})
     
     return {
         "regions": sorted([r for r in regions if r]),
         "brands": sorted([b for b in brands if b]),
         "zones": sorted([z for z in zones if z]),
-        "years": sorted([y for y in years if y])
+        "years": sorted([y for y in years if y]),
+        "itemcodes": sorted([i for i in itemcodes if i])[:100],  # Limit to 100 items
+        "itemnames": sorted([i for i in itemnames if i])[:100],  # Limit to 100 items
+        "dealcodes": sorted([d for d in dealcodes if d])[:50],
+        "debnames": sorted([d for d in debnames if d])[:50]
     }
 
 # ============== DATA UPLOAD ==============
