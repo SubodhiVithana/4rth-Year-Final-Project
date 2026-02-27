@@ -1028,50 +1028,88 @@ async def get_announcements(user: dict = Depends(get_current_user)):
 
 @api_router.get("/tenant/{tenant_id}/overview")
 async def get_tenant_overview(tenant_id: str, user: dict = Depends(get_current_user)):
-    """Get tenant dashboard overview with KPIs"""
+    """
+    Get tenant dashboard overview with KPIs
+    Optimized with $facet for single query execution
+    """
     await verify_tenant_access(user, tenant_id)
     
     sales_count = await db.sales_data.count_documents({"tenant_id": tenant_id})
     
-    # Calculate real KPIs if data exists
+    # Initialize defaults
+    total_sales = 0
+    total_returns = 0
+    top_region = "N/A"
+    top_product = "N/A"
+    monthly_sales = []
+    regional_sales = []
+    brand_sales = []
+    
     if sales_count > 0:
-        pipeline = [
+        # Use $facet for single aggregation with all computations
+        facet_pipeline = [
             {"$match": {"tenant_id": tenant_id}},
-            {"$group": {
-                "_id": None,
-                "total_sales": {"$sum": "$Net_Sales_Qty"},
-                "total_returns": {"$sum": "$Returns_Q"}
+            {"$facet": {
+                "totals": [
+                    {"$group": {
+                        "_id": None,
+                        "total_sales": {"$sum": "$Net_Sales_Qty"},
+                        "total_returns": {"$sum": "$Returns_Q"}
+                    }}
+                ],
+                "top_region": [
+                    {"$group": {"_id": "$Region", "sales": {"$sum": "$Net_Sales_Qty"}}},
+                    {"$sort": {"sales": -1}},
+                    {"$limit": 5}
+                ],
+                "top_brand": [
+                    {"$group": {"_id": "$Brand", "sales": {"$sum": "$Net_Sales_Qty"}}},
+                    {"$sort": {"sales": -1}},
+                    {"$limit": 5}
+                ],
+                "monthly": [
+                    {"$group": {"_id": {"year": "$Year", "month": "$Month"}, "sales": {"$sum": "$Net_Sales_Qty"}}},
+                    {"$sort": {"_id.year": 1, "_id.month": 1}},
+                    {"$limit": 36}
+                ]
             }}
         ]
-        result = await db.sales_data.aggregate(pipeline).to_list(1)
-        total_sales = result[0]["total_sales"] if result else 0
         
-        # Get top region
-        region_pipeline = [
-            {"$match": {"tenant_id": tenant_id}},
-            {"$group": {"_id": "$Region", "sales": {"$sum": "$Net_Sales_Qty"}}},
-            {"$sort": {"sales": -1}},
-            {"$limit": 1}
-        ]
-        top_region_result = await db.sales_data.aggregate(region_pipeline).to_list(1)
-        top_region = top_region_result[0]["_id"] if top_region_result else "N/A"
+        result = await db.sales_data.aggregate(facet_pipeline).to_list(1)
         
-        # Get top brand
-        brand_pipeline = [
-            {"$match": {"tenant_id": tenant_id}},
-            {"$group": {"_id": "$Brand", "sales": {"$sum": "$Net_Sales_Qty"}}},
-            {"$sort": {"sales": -1}},
-            {"$limit": 1}
-        ]
-        top_brand_result = await db.sales_data.aggregate(brand_pipeline).to_list(1)
-        top_product = top_brand_result[0]["_id"] if top_brand_result else "N/A"
-    else:
-        total_sales = 0
-        top_region = "N/A"
-        top_product = "N/A"
+        if result:
+            facet_result = result[0]
+            
+            # Extract totals
+            if facet_result.get("totals"):
+                totals = facet_result["totals"][0]
+                total_sales = totals.get("total_sales", 0)
+                total_returns = totals.get("total_returns", 0)
+            
+            # Extract top region and regional sales
+            if facet_result.get("top_region"):
+                regional_data = facet_result["top_region"]
+                top_region = regional_data[0]["_id"] if regional_data else "N/A"
+                regional_sales = [{"region": d["_id"], "sales": d["sales"]} for d in regional_data]
+            
+            # Extract top brand
+            if facet_result.get("top_brand"):
+                brand_data = facet_result["top_brand"]
+                top_product = brand_data[0]["_id"] if brand_data else "N/A"
+                brand_sales = [{"brand": d["_id"], "sales": d["sales"]} for d in brand_data]
+            
+            # Extract monthly sales
+            if facet_result.get("monthly"):
+                monthly_data = facet_result["monthly"]
+                monthly_sales = [
+                    {"year": d["_id"]["year"], "month": d["_id"]["month"], "sales": d["sales"]} 
+                    for d in monthly_data
+                ]
     
     kpis = {
         "total_sales": total_sales,
+        "total_returns": total_returns,
+        "net_sales": total_sales - total_returns,
         "growth": round(random.uniform(5, 25), 2),
         "top_region": top_region,
         "top_product": top_product,
@@ -1080,23 +1118,16 @@ async def get_tenant_overview(tenant_id: str, user: dict = Depends(get_current_u
         "records_count": sales_count
     }
     
-    # Get monthly sales
-    monthly_pipeline = [
-        {"$match": {"tenant_id": tenant_id}},
-        {"$group": {"_id": {"year": "$Year", "month": "$Month"}, "sales": {"$sum": "$Net_Sales_Qty"}}},
-        {"$sort": {"_id.year": 1, "_id.month": 1}}
-    ]
-    monthly_data = await db.sales_data.aggregate(monthly_pipeline).to_list(100)
-    monthly_sales = [{"month": f"{d['_id']['year']}-{d['_id']['month']}", "sales": d["sales"]} for d in monthly_data]
-    
-    # Get regional sales
-    regional_pipeline = [
-        {"$match": {"tenant_id": tenant_id}},
-        {"$group": {"_id": "$Region", "sales": {"$sum": "$Net_Sales_Qty"}}},
-        {"$sort": {"sales": -1}}
-    ]
-    regional_data = await db.sales_data.aggregate(regional_pipeline).to_list(20)
-    regional_sales = [{"region": d["_id"], "sales": d["sales"]} for d in regional_data]
+    return {
+        "kpis": kpis,
+        "monthly_trend": monthly_sales,
+        "regional_sales": regional_sales,
+        "brand_sales": brand_sales,
+        "chart_data": {
+            "regions": [r["region"] for r in regional_sales],
+            "values": [r["sales"] for r in regional_sales]
+        }
+    }
     
     # Get category/brand sales
     category_pipeline = [
