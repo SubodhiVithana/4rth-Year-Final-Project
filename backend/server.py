@@ -307,17 +307,7 @@ def generate_credentials_pdf(tenant_data: dict, user_data: dict, private_key: st
         spaceAfter=5
     )
     
-    key_style = ParagraphStyle(
-        'KeyStyle',
-        parent=styles['Normal'],
-        fontSize=9,
-        fontName='Courier',
-        textColor=colors.HexColor('#dc2626'),
-        backColor=colors.HexColor('#fef2f2'),
-        borderPadding=10,
-        spaceAfter=10
-    )
-    
+    # Warning style used for security notices
     warning_style = ParagraphStyle(
         'WarningStyle',
         parent=styles['Normal'],
