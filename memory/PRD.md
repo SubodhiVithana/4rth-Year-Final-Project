@@ -90,6 +90,21 @@ B2B Intellica is a Federated Business Intelligence (BI) platform for Sri Lankan 
 | **Multi-user Collaboration** | ✅ Working |
 | **Online/Offline Status** | ✅ Working |
 
+### Common Hub (Privacy-Preserved Analytics) ✅ (NEW)
+| Feature | Status |
+|---------|--------|
+| Industry Benchmarks | ✅ Working |
+| Cross-Industry Insights | ✅ Working |
+| Market Intelligence | ✅ Working |
+| Collaboration Features | ✅ Working |
+| Data Quality Score | ✅ Working |
+| **Privacy Notice** | ✅ Working |
+| **Regional Comparison Charts** | ✅ Working |
+| **Seasonal Pattern Analysis** | ✅ Working |
+| **Performance Distribution** | ✅ Working |
+| **Sector Growth Trends** | ✅ Working |
+
+
 ---
 
 ## Tech Stack
