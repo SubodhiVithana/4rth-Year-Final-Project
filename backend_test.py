@@ -12,7 +12,7 @@ import hashlib
 import secrets
 
 class B2BIntellicaAPITester:
-    def __init__(self, base_url="https://federated-hub-dev.preview.emergentagent.com/api"):
+    def __init__(self, base_url="https://sales-intel-test.preview.emergentagent.com/api"):
         self.base_url = base_url
         self.token = None
         self.tenant_id = None
