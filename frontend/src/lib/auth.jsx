@@ -8,8 +8,8 @@
  * Features:
  *   - Token-based authentication with localStorage persistence
  *   - Zero-Knowledge Proof (ZKP) simulation for secure login
- *   - Automatic token refresh on page load
- *   - Graceful error handling (doesn't logout on temporary failures)
+ *   - 6-hour active session (no auto-logout while browsing)
+ *   - Manual logout only
  * 
  * =============================================================================
  */
@@ -30,46 +30,60 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     if (token) {
       axios.defaults.headers.common['Authorization'] = `Bearer ${token}`;
-      fetchUserProfile();
+      restoreSession();
     } else {
       setLoading(false);
     }
   }, [token]);
 
   /**
-   * Fetch user profile to validate token and restore session.
-   * Only logs out on 401 (unauthorized) - other errors are temporary.
+   * Restore session from localStorage.
+   * Does NOT call API to validate - trusts localStorage for 6 hours.
+   * Only validates token on actual API calls.
    */
-  const fetchUserProfile = async () => {
+  const restoreSession = async () => {
     try {
-      const response = await axios.get(`${API}/user/profile`);
-      setUser(response.data);
-      
-      // Restore tenant from localStorage
+      // First, try to restore from localStorage (instant, no API call)
+      const savedUser = localStorage.getItem('b2b-intellica-user');
       const savedTenant = localStorage.getItem('b2b-intellica-tenant');
-      if (savedTenant) {
+      const savedTime = localStorage.getItem('b2b-intellica-login-time');
+      
+      // Check if session is still valid (6 hours = 21600000 ms)
+      const SESSION_DURATION = 6 * 60 * 60 * 1000; // 6 hours in milliseconds
+      const loginTime = savedTime ? parseInt(savedTime) : 0;
+      const now = Date.now();
+      
+      if (savedUser && savedTenant && (now - loginTime) < SESSION_DURATION) {
+        // Session is valid, restore from localStorage without API call
+        setUser(JSON.parse(savedUser));
         setTenant(JSON.parse(savedTenant));
+        setLoading(false);
+        return;
+      }
+      
+      // Session expired or no saved data - try to validate with API
+      if (savedUser && savedTenant) {
+        // Try to validate token with a simple API call
+        try {
+          const response = await axios.get(`${API}/user/profile`);
+          setUser(response.data);
+          setTenant(JSON.parse(savedTenant));
+          // Refresh the login time
+          localStorage.setItem('b2b-intellica-login-time', Date.now().toString());
+        } catch (error) {
+          // Only logout on 401/403, keep session for other errors
+          if (error.response && (error.response.status === 401 || error.response.status === 403)) {
+            logout();
+          } else {
+            // Network error or server down - keep the session
+            setUser(JSON.parse(savedUser));
+            setTenant(JSON.parse(savedTenant));
+          }
+        }
       }
     } catch (error) {
-      console.error('Failed to fetch profile:', error);
-      
-      // Only logout on authentication errors (401, 403)
-      // Don't logout on network errors or server errors (they might be temporary)
-      if (error.response && (error.response.status === 401 || error.response.status === 403)) {
-        console.log('Token expired or invalid, logging out');
-        logout();
-      } else {
-        // For other errors, try to restore from localStorage
-        const savedUser = localStorage.getItem('b2b-intellica-user');
-        const savedTenant = localStorage.getItem('b2b-intellica-tenant');
-        if (savedUser) {
-          setUser(JSON.parse(savedUser));
-        }
-        if (savedTenant) {
-          setTenant(JSON.parse(savedTenant));
-        }
-        console.log('Restored session from localStorage due to temporary error');
-      }
+      console.error('Session restore error:', error);
+      // Don't logout on errors - let user continue
     } finally {
       setLoading(false);
     }
@@ -77,7 +91,7 @@ export function AuthProvider({ children }) {
 
   /**
    * Login user with authentication data from ZKP verification.
-   * Stores credentials in localStorage for session persistence.
+   * Stores credentials in localStorage for 6-hour session persistence.
    */
   const login = async (authData) => {
     setToken(authData.token);
@@ -86,11 +100,13 @@ export function AuthProvider({ children }) {
     localStorage.setItem('b2b-intellica-token', authData.token);
     localStorage.setItem('b2b-intellica-user', JSON.stringify(authData.user));
     localStorage.setItem('b2b-intellica-tenant', JSON.stringify(authData.tenant));
+    localStorage.setItem('b2b-intellica-login-time', Date.now().toString());
     axios.defaults.headers.common['Authorization'] = `Bearer ${authData.token}`;
   };
 
   /**
    * Logout user and clear all stored credentials.
+   * This is the ONLY way to end a session (manual logout).
    */
   const logout = () => {
     setToken(null);
@@ -99,16 +115,13 @@ export function AuthProvider({ children }) {
     localStorage.removeItem('b2b-intellica-token');
     localStorage.removeItem('b2b-intellica-user');
     localStorage.removeItem('b2b-intellica-tenant');
+    localStorage.removeItem('b2b-intellica-login-time');
     delete axios.defaults.headers.common['Authorization'];
   };
 
   /**
    * Generate ZKP proof from private key.
    * Uses SHA256 hashing to simulate zero-knowledge proof.
-   * 
-   * @param {string} challenge - Random challenge from server
-   * @param {string} privateKey - User's private key
-   * @returns {string} 32-character proof string
    */
   const generateProof = (challenge, privateKey) => {
     const publicKey = sha256(privateKey);
@@ -117,7 +130,6 @@ export function AuthProvider({ children }) {
 
   /**
    * SHA256 implementation that matches backend hashlib.sha256.
-   * Pure JavaScript implementation for browser compatibility.
    */
   const sha256 = (str) => {
     const encoder = new TextEncoder();
@@ -144,7 +156,6 @@ export function AuthProvider({ children }) {
     
     let H = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
     
-    // Padding
     const msgLen = data.length;
     const bitLen = msgLen * 8;
     const paddedLen = Math.ceil((msgLen + 9) / 64) * 64;
@@ -154,7 +165,6 @@ export function AuthProvider({ children }) {
     const view = new DataView(padded.buffer);
     view.setUint32(paddedLen - 4, bitLen, false);
     
-    // Process blocks
     for (let i = 0; i < paddedLen; i += 64) {
       const W = new Uint32Array(64);
       for (let j = 0; j < 16; j++) {
@@ -201,7 +211,7 @@ export function AuthProvider({ children }) {
       login,
       logout,
       generateProof,
-      isAuthenticated: !!token && !!user
+      isAuthenticated: !!token && (!!user || !!localStorage.getItem('b2b-intellica-user'))
     }}>
       {children}
     </AuthContext.Provider>
