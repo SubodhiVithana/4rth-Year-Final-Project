@@ -1,3 +1,34 @@
+/**
+ * =============================================================================
+ * EXPERIMENTS PAGE - ML EXPERIMENT TRACKING FOR RESEARCH
+ * =============================================================================
+ * 
+ * Purpose: Track, compare, and export machine learning experiments
+ * 
+ * Features:
+ *   - Create experiments with configurable hyperparameters
+ *   - Run experiments and track metrics (MAE, MAPE, RMSE, R2)
+ *   - Compare multiple experiments with visualization
+ *   - Export results to CSV/JSON for research papers
+ * 
+ * Supported Models:
+ *   - Prophet: Facebook's time series forecasting
+ *   - ARIMA: Auto-regressive Integrated Moving Average
+ *   - Exponential Smoothing: Holt-Winters method
+ *   - XGBoost: Gradient Boosting for time series
+ *   - RandomForest: Ensemble tree-based forecasting
+ *   - LSTM: Neural network (simplified simulation)
+ * 
+ * API Endpoints Used:
+ *   POST /api/tenant/{id}/experiments/create - Create new experiment
+ *   POST /api/tenant/{id}/experiments/{exp_id}/run - Execute experiment
+ *   GET  /api/tenant/{id}/experiments - List all experiments
+ *   GET  /api/tenant/{id}/experiments/compare - Compare experiments
+ *   GET  /api/tenant/{id}/experiments/export - Export to CSV/JSON
+ * 
+ * =============================================================================
+ */
+
 import { useState, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
 import axios from 'axios';
@@ -22,10 +53,25 @@ import {
 import { toast } from 'sonner';
 import ReactECharts from 'echarts-for-react';
 
+// API Base URL from environment
 const API = `${import.meta.env.VITE_BACKEND_URL}/api`;
 
-// Model configurations
+/**
+ * MODEL_CONFIGS
+ * 
+ * Configuration object defining available ML models and their hyperparameters.
+ * Each model includes:
+ *   - icon: Lucide React icon component
+ *   - color: Tailwind color class
+ *   - params: Array of hyperparameter definitions
+ * 
+ * Parameter types:
+ *   - boolean: Toggle switch (e.g., seasonality flags)
+ *   - slider: Numeric slider with min/max/step
+ *   - select: Dropdown with predefined options
+ */
 const MODEL_CONFIGS = {
+  // Prophet: Facebook's forecasting model, excellent for seasonal data
   Prophet: {
     icon: Brain,
     color: 'cyan',
@@ -36,6 +82,7 @@ const MODEL_CONFIGS = {
       { name: 'changepoint_prior_scale', type: 'slider', default: 0.05, min: 0.01, max: 0.5, step: 0.01, label: 'Changepoint Scale' }
     ]
   },
+  // ARIMA: Classical statistical model for time series
   ARIMA: {
     icon: BarChart3,
     color: 'emerald',
@@ -45,6 +92,7 @@ const MODEL_CONFIGS = {
       { name: 'q', type: 'slider', default: 1, min: 0, max: 5, step: 1, label: 'MA Order (q)' }
     ]
   },
+  // Exponential Smoothing: Holt-Winters method
   ExponentialSmoothing: {
     icon: TrendingUp,
     color: 'amber',
