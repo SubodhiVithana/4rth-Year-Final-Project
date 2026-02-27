@@ -138,7 +138,7 @@ async def websocket_endpoint(websocket: WebSocket, tenant_id: str):
                 })
     
     except WebSocketDisconnect:
-        user_info = ws_manager.disconnect(websocket, tenant_id)
+        ws_manager.disconnect(websocket, tenant_id)
         
         # Broadcast user left notification
         await ws_manager.broadcast_to_tenant(tenant_id, {
