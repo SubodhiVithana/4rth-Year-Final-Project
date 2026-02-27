@@ -42,9 +42,19 @@ axios.interceptors.request.use(
  * - 403 (Access denied): Does NOT logout - just shows error
  * - 5xx errors: Server issues, keeps session
  * - Upload errors: Never logout during uploads
+ * 
+ * On successful API calls, refreshes the login time to extend session.
  */
 axios.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    // On successful API call, refresh the login time (extends session activity)
+    const loginTime = localStorage.getItem('b2b-intellica-login-time');
+    if (loginTime) {
+      // Update login time on every successful request to keep session fresh
+      localStorage.setItem('b2b-intellica-login-time', Date.now().toString());
+    }
+    return response;
+  },
   (error) => {
     // Network error - keep session
     if (!error.response) {
@@ -62,6 +72,8 @@ axios.interceptors.response.use(
         localStorage.removeItem('b2b-intellica-user');
         localStorage.removeItem('b2b-intellica-tenant');
         localStorage.removeItem('b2b-intellica-login-time');
+        // Reload to trigger login redirect
+        window.location.href = '/auth';
       }
     }
     
