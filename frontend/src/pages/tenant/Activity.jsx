@@ -179,7 +179,7 @@ export default function Activity() {
             </div>
           ) : error ? (
             <div className="text-center py-16">
-              <Activity className="w-12 h-12 mx-auto text-red-500 mb-4" />
+              <ActivityIcon className="w-12 h-12 mx-auto text-red-500 mb-4" />
               <p className="text-red-400">{error}</p>
               <Button variant="outline" className="mt-4" onClick={fetchLogs}>
                 Try Again
