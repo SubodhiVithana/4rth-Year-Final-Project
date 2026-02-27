@@ -15,7 +15,7 @@ B2B Intellica is a Federated Business Intelligence (BI) platform for Sri Lankan 
 | ZKP Login Simulation | ✅ Working |
 | PDF Credential Download | ✅ Working |
 | Email OTPs (Resend + SMTP) | ✅ Working |
-| 48-Hour Token Expiry | ✅ Working |
+| 6-Hour Token Expiry | ✅ Working |
 | Auto Registration Lookup | ✅ Working |
 
 ### Data Management ✅
