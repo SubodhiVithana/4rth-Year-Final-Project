@@ -252,8 +252,8 @@ async def send_email_smtp(to_email: str, subject: str, html_content: str) -> dic
 
 async def send_email(to_email: str, subject: str, html_content: str) -> dict:
     """Send email using Resend API with SMTP fallback"""
-    # Try Resend first
-    if RESEND_API_KEY:
+    # Try Resend first (if available and configured)
+    if RESEND_API_KEY and RESEND_AVAILABLE and resend:
         try:
             params = {
                 "from": SENDER_EMAIL,
