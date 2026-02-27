@@ -21,7 +21,7 @@ export default defineConfig(({ mode }) => {
       outDir: 'build',
     },
     define: {
-      'import.meta.env.VITE_BACKEND_URL': JSON.stringify(env.VITE_BACKEND_URL || 'https://sales-intel-test.preview.emergentagent.com')
+      'import.meta.env.VITE_BACKEND_URL': JSON.stringify(env.VITE_BACKEND_URL || 'https://common-hub.preview.emergentagent.com')
     },
     esbuild: {
       loader: 'jsx',

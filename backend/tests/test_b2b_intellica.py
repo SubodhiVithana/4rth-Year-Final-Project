@@ -7,7 +7,7 @@ import requests
 import os
 import hashlib
 
-BASE_URL = os.environ.get('REACT_APP_BACKEND_URL', 'https://sales-intel-test.preview.emergentagent.com')
+BASE_URL = os.environ.get('REACT_APP_BACKEND_URL', 'https://common-hub.preview.emergentagent.com')
 
 # Test credentials provided by main agent
 TEST_EMAIL = "john@testmfg.com"
