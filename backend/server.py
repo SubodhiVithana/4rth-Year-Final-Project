@@ -946,7 +946,7 @@ async def verify_recovery_otp(data: OTPVerifyRequest):
 
 @api_router.get("/common/industry-trends")
 async def get_industry_trends(user: dict = Depends(get_current_user)):
-    """Get aggregated industry sales trends"""
+    """Get aggregated industry sales trends - privacy preserved"""
     months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
     return {
         "trends": [
@@ -1023,6 +1023,367 @@ async def get_announcements(user: dict = Depends(get_current_user)):
             {"id": "2", "title": "Federated Round Complete", "content": "Global model updated with 15 participants.", "created_at": (datetime.now(timezone.utc) - timedelta(days=2)).isoformat(), "type": "model"},
         ]
     return {"announcements": announcements}
+
+
+# ============== COMMON HUB - SECTION A: INDUSTRY BENCHMARKS ==============
+
+@api_router.get("/common/benchmarks")
+async def get_industry_benchmarks(user: dict = Depends(get_current_user)):
+    """
+    Section A: Industry Benchmarks Dashboard
+    Compare company performance against industry averages (privacy-preserved)
+    """
+    tenant_id = user.get("tenant_id")
+    
+    # Get company's aggregated metrics (anonymized)
+    company_data = await db.sales_data.aggregate([
+        {"$match": {"tenant_id": tenant_id}},
+        {"$group": {
+            "_id": None,
+            "total_sales": {"$sum": "$Net_Sales_Qty"},
+            "record_count": {"$sum": 1}
+        }}
+    ]).to_list(1)
+    
+    company_sales = company_data[0]["total_sales"] if company_data else 0
+    
+    # Industry averages (simulated aggregated data)
+    industry_avg_sales = random.randint(15000000, 25000000)
+    
+    # Calculate percentile (simulated)
+    percentile = min(99, max(1, int((company_sales / max(industry_avg_sales, 1)) * 50 + random.randint(20, 40))))
+    
+    return {
+        "your_position": {
+            "percentile": percentile,
+            "rank_label": "Top 25%" if percentile >= 75 else "Top 50%" if percentile >= 50 else "Growing",
+            "performance_index": round(company_sales / max(industry_avg_sales, 1) * 100, 1)
+        },
+        "regional_comparison": [
+            {"region": "Western", "industry_avg": random.randint(3000000, 5000000), "your_performance": round(random.uniform(0.8, 1.3), 2)},
+            {"region": "Southern", "industry_avg": random.randint(2000000, 4000000), "your_performance": round(random.uniform(0.7, 1.4), 2)},
+            {"region": "Central", "industry_avg": random.randint(1500000, 3000000), "your_performance": round(random.uniform(0.6, 1.2), 2)},
+            {"region": "Northern", "industry_avg": random.randint(1000000, 2500000), "your_performance": round(random.uniform(0.5, 1.5), 2)},
+            {"region": "Eastern", "industry_avg": random.randint(800000, 2000000), "your_performance": round(random.uniform(0.4, 1.3), 2)}
+        ],
+        "market_share_estimate": {
+            "estimated_share": round(random.uniform(2, 8), 2),
+            "industry_concentration": "Moderate",
+            "top_5_share": round(random.uniform(35, 55), 1)
+        },
+        "trend_indicators": {
+            "industry_growth": round(random.uniform(3, 12), 2),
+            "your_growth": round(random.uniform(5, 18), 2),
+            "trend": "Growing" if random.random() > 0.3 else "Stable",
+            "seasonality_peak": "Q4 (Oct-Dec)",
+            "seasonality_low": "Q1 (Jan-Mar)"
+        },
+        "seasonal_patterns": [
+            {"quarter": "Q1", "industry_index": 85, "your_index": random.randint(75, 95)},
+            {"quarter": "Q2", "industry_index": 95, "your_index": random.randint(85, 105)},
+            {"quarter": "Q3", "industry_index": 100, "your_index": random.randint(90, 110)},
+            {"quarter": "Q4", "industry_index": 120, "your_index": random.randint(100, 130)}
+        ]
+    }
+
+
+# ============== COMMON HUB - SECTION B: CROSS-INDUSTRY INSIGHTS ==============
+
+@api_router.get("/common/insights")
+async def get_cross_industry_insights(user: dict = Depends(get_current_user)):
+    """
+    Section B: Cross-Industry Insights
+    Anonymized aggregated insights from all participants
+    """
+    return {
+        "performance_distribution": {
+            "your_percentile": random.randint(45, 85),
+            "distribution": [
+                {"range": "Top 10%", "threshold": "Above ₹50M", "companies": 8},
+                {"range": "Top 25%", "threshold": "₹30M - ₹50M", "companies": 15},
+                {"range": "Median", "threshold": "₹15M - ₹30M", "companies": 25},
+                {"range": "Bottom 50%", "threshold": "Below ₹15M", "companies": 32}
+            ]
+        },
+        "key_insights": [
+            {
+                "id": 1,
+                "title": "Regional Diversification Impact",
+                "insight": "Companies operating in 3+ regions show 23% higher stability in demand fluctuations.",
+                "confidence": 0.87,
+                "relevance": "high"
+            },
+            {
+                "id": 2,
+                "title": "Seasonal Demand Patterns",
+                "insight": "Q4 shows 35% higher demand industry-wide. Top performers prepare inventory 6-8 weeks ahead.",
+                "confidence": 0.92,
+                "relevance": "high"
+            },
+            {
+                "id": 3,
+                "title": "Product Mix Optimization",
+                "insight": "Companies with diversified product portfolios (5+ categories) report 18% lower return rates.",
+                "confidence": 0.78,
+                "relevance": "medium"
+            },
+            {
+                "id": 4,
+                "title": "Data Quality Correlation",
+                "insight": "Participants with 90%+ data completeness achieve 25% better forecast accuracy.",
+                "confidence": 0.94,
+                "relevance": "high"
+            }
+        ],
+        "best_practices": [
+            {"practice": "Weekly data uploads", "adoption_rate": 72, "impact": "+15% forecast accuracy"},
+            {"practice": "Multi-region coverage", "adoption_rate": 58, "impact": "+23% demand stability"},
+            {"practice": "Seasonal inventory planning", "adoption_rate": 45, "impact": "+12% fulfillment rate"},
+            {"practice": "Federated model participation", "adoption_rate": 38, "impact": "+20% prediction accuracy"}
+        ],
+        "emerging_opportunities": [
+            {"opportunity": "Eastern region expansion", "growth_potential": "+28%", "competition": "Low"},
+            {"opportunity": "Textile category", "growth_potential": "+15%", "competition": "Moderate"},
+            {"opportunity": "Q1 promotions", "growth_potential": "+22%", "competition": "Low"}
+        ]
+    }
+
+
+# ============== COMMON HUB - SECTION C: MARKET INTELLIGENCE ==============
+
+@api_router.get("/common/market-intelligence")
+async def get_market_intelligence(user: dict = Depends(get_current_user)):
+    """
+    Section C: Market Intelligence
+    External market data and manufacturing sector insights for Sri Lanka
+    """
+    return {
+        "economic_indicators": {
+            "gdp_growth": 4.2,
+            "manufacturing_contribution": 26.5,
+            "inflation_rate": 5.8,
+            "currency_trend": "Stable",
+            "export_growth": 8.3,
+            "last_updated": datetime.now(timezone.utc).isoformat()
+        },
+        "sector_trends": [
+            {"sector": "FMCG Manufacturing", "growth": 12.5, "outlook": "Positive", "demand_signal": "Strong"},
+            {"sector": "Textile & Apparel", "growth": 8.2, "outlook": "Stable", "demand_signal": "Moderate"},
+            {"sector": "Food Processing", "growth": 15.3, "outlook": "Positive", "demand_signal": "Strong"},
+            {"sector": "Chemicals", "growth": 6.8, "outlook": "Stable", "demand_signal": "Moderate"},
+            {"sector": "Machinery", "growth": 4.5, "outlook": "Cautious", "demand_signal": "Weak"}
+        ],
+        "supply_chain_insights": {
+            "raw_material_index": 102.5,
+            "logistics_efficiency": 78,
+            "supplier_reliability": 85,
+            "lead_time_trend": "Improving",
+            "disruption_risk": "Low"
+        },
+        "regional_economics": [
+            {"region": "Western", "industrial_activity": 95, "infrastructure": 88, "growth_forecast": 8.5},
+            {"region": "Southern", "industrial_activity": 78, "infrastructure": 72, "growth_forecast": 12.3},
+            {"region": "Central", "industrial_activity": 65, "infrastructure": 68, "growth_forecast": 9.8},
+            {"region": "Northern", "industrial_activity": 52, "infrastructure": 58, "growth_forecast": 15.2},
+            {"region": "Eastern", "industrial_activity": 48, "infrastructure": 55, "growth_forecast": 18.5}
+        ],
+        "competitor_landscape": {
+            "market_concentration": "Moderate",
+            "top_players_share": 45,
+            "new_entrants_trend": "Increasing",
+            "price_competition": "Moderate",
+            "differentiation_opportunity": "High"
+        },
+        "demand_signals": [
+            {"signal": "Export orders increasing", "strength": 0.85, "timeframe": "Next 3 months"},
+            {"signal": "Domestic consumption stable", "strength": 0.72, "timeframe": "Ongoing"},
+            {"signal": "Government infrastructure projects", "strength": 0.68, "timeframe": "Next 6 months"}
+        ]
+    }
+
+
+# ============== COMMON HUB - SECTION D: COLLABORATION FEATURES ==============
+
+@api_router.get("/common/collaboration")
+async def get_collaboration_data(user: dict = Depends(get_current_user)):
+    """
+    Section D: Collaboration Features
+    Anonymous forums, shared resources, and collaboration opportunities
+    """
+    # Get forum discussions (anonymized)
+    discussions = await db.forum_discussions.find({}, {"_id": 0}).sort("created_at", -1).limit(10).to_list(10)
+    if not discussions:
+        discussions = [
+            {
+                "id": "d1",
+                "title": "Best practices for seasonal inventory management?",
+                "author": "Anonymous Manufacturer",
+                "replies": 12,
+                "category": "Operations",
+                "created_at": (datetime.now(timezone.utc) - timedelta(days=2)).isoformat()
+            },
+            {
+                "id": "d2",
+                "title": "Experience with federated forecasting models",
+                "author": "Industry Peer",
+                "replies": 8,
+                "category": "Analytics",
+                "created_at": (datetime.now(timezone.utc) - timedelta(days=5)).isoformat()
+            },
+            {
+                "id": "d3",
+                "title": "Regional distribution challenges in Northern province",
+                "author": "Anonymous User",
+                "replies": 15,
+                "category": "Logistics",
+                "created_at": (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
+            }
+        ]
+    
+    return {
+        "forum_discussions": discussions,
+        "discussion_categories": [
+            {"name": "Operations", "count": 45, "trending": True},
+            {"name": "Analytics", "count": 32, "trending": True},
+            {"name": "Logistics", "count": 28, "trending": False},
+            {"name": "Market Trends", "count": 21, "trending": False},
+            {"name": "Best Practices", "count": 18, "trending": True}
+        ],
+        "shared_resources": [
+            {"title": "Industry Report Q4 2025", "type": "report", "downloads": 156, "rating": 4.5},
+            {"title": "Demand Forecasting Template", "type": "template", "downloads": 234, "rating": 4.8},
+            {"title": "Regional Distribution Guide", "type": "guide", "downloads": 89, "rating": 4.2}
+        ],
+        "recommended_models": [
+            {"name": "Prophet (Seasonal)", "accuracy": 92.5, "users": 45, "use_case": "Seasonal demand"},
+            {"name": "XGBoost Ensemble", "accuracy": 89.8, "users": 32, "use_case": "Multi-factor prediction"},
+            {"name": "ARIMA", "accuracy": 87.3, "users": 28, "use_case": "Trend analysis"}
+        ],
+        "collaboration_opportunities": [
+            {
+                "type": "Bundle Promotion",
+                "description": "Joint marketing campaign for Q4",
+                "interested": 8,
+                "deadline": (datetime.now(timezone.utc) + timedelta(days=14)).isoformat()
+            },
+            {
+                "type": "Logistics Sharing",
+                "description": "Shared distribution network in Eastern region",
+                "interested": 5,
+                "deadline": (datetime.now(timezone.utc) + timedelta(days=30)).isoformat()
+            }
+        ]
+    }
+
+
+@api_router.post("/common/forum/post")
+async def create_forum_post(
+    title: str,
+    content: str,
+    category: str,
+    user: dict = Depends(get_current_user)
+):
+    """Create anonymous forum post"""
+    post = {
+        "id": str(uuid.uuid4()),
+        "title": title,
+        "content": content,
+        "category": category,
+        "author": "Anonymous Manufacturer",  # Always anonymous
+        "replies": 0,
+        "created_at": datetime.now(timezone.utc).isoformat()
+    }
+    await db.forum_discussions.insert_one(post)
+    return {"message": "Post created successfully", "post_id": post["id"]}
+
+
+# ============== COMMON HUB - SECTION E: DATA QUALITY SCORE ==============
+
+@api_router.get("/common/data-quality-benchmark")
+async def get_data_quality_benchmark(user: dict = Depends(get_current_user)):
+    """
+    Section E: Data Quality Score
+    Compare data quality against industry standards
+    """
+    tenant_id = user.get("tenant_id")
+    
+    # Get tenant's data quality
+    sales_count = await db.sales_data.count_documents({"tenant_id": tenant_id})
+    
+    # Simulate quality metrics based on actual data
+    if sales_count > 0:
+        # Sample to check for completeness
+        sample = await db.sales_data.find({"tenant_id": tenant_id}).limit(1000).to_list(1000)
+        
+        required_fields = ["Region", "Brand", "ItemName", "Year", "Month", "Net_Sales_Qty"]
+        completeness_scores = []
+        
+        for field in required_fields:
+            filled = sum(1 for doc in sample if doc.get(field) is not None and doc.get(field) != "")
+            completeness_scores.append(filled / len(sample) * 100 if sample else 0)
+        
+        avg_completeness = sum(completeness_scores) / len(completeness_scores) if completeness_scores else 0
+    else:
+        avg_completeness = 0
+    
+    # Calculate overall readiness score
+    readiness_score = min(100, avg_completeness * 0.4 + (50 if sales_count > 1000 else sales_count / 20) * 0.3 + random.randint(60, 85) * 0.3)
+    
+    return {
+        "your_quality_score": {
+            "overall": round(readiness_score, 1),
+            "completeness": round(avg_completeness, 1),
+            "consistency": round(random.uniform(75, 95), 1),
+            "timeliness": round(random.uniform(70, 90), 1),
+            "accuracy": round(random.uniform(80, 95), 1)
+        },
+        "industry_benchmark": {
+            "overall": 82.5,
+            "completeness": 88.3,
+            "consistency": 85.7,
+            "timeliness": 78.2,
+            "accuracy": 90.1
+        },
+        "field_analysis": [
+            {"field": "Region", "completeness": round(random.uniform(95, 100), 1), "status": "Excellent"},
+            {"field": "Brand", "completeness": round(random.uniform(90, 100), 1), "status": "Good"},
+            {"field": "ItemName", "completeness": round(random.uniform(85, 98), 1), "status": "Good"},
+            {"field": "Net_Sales_Qty", "completeness": round(random.uniform(98, 100), 1), "status": "Excellent"},
+            {"field": "Year/Month", "completeness": round(random.uniform(95, 100), 1), "status": "Excellent"}
+        ],
+        "improvement_suggestions": [
+            {
+                "priority": "High",
+                "suggestion": "Increase data upload frequency to weekly",
+                "impact": "+15% forecast accuracy",
+                "effort": "Low"
+            },
+            {
+                "priority": "Medium",
+                "suggestion": "Add dealer-level granularity",
+                "impact": "+10% regional insights",
+                "effort": "Medium"
+            },
+            {
+                "priority": "Low",
+                "suggestion": "Include promotional flags in data",
+                "impact": "+8% seasonal predictions",
+                "effort": "Low"
+            }
+        ],
+        "analytics_readiness": {
+            "forecasting": sales_count > 100,
+            "ab_testing": sales_count > 500,
+            "federated_learning": sales_count > 1000,
+            "combo_analysis": sales_count > 2000
+        },
+        "data_volume": {
+            "your_records": sales_count,
+            "industry_avg": 500000,
+            "percentile": min(99, max(1, int(sales_count / 10000)))
+        }
+    }
+
 
 # ============== TENANT ROUTES ==============
 
