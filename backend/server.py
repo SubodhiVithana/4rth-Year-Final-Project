@@ -2415,7 +2415,8 @@ async def train_lstm_model(df: pd.DataFrame, hyperparams: dict, forecast_periods
     
     # Simulate LSTM training with smoothing
     hidden_units = hyperparams.get('hidden_units', 50)
-    epochs = hyperparams.get('epochs', 100)
+    # epochs parameter stored for future TensorFlow implementation
+    _ = hyperparams.get('epochs', 100)  # Placeholder for actual training
     
     # Simple exponential smoothing simulation of LSTM behavior
     alpha = 0.3 + (hidden_units / 200) * 0.2  # Higher units = more responsiveness
