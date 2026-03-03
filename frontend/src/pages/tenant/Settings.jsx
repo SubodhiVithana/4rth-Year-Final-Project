@@ -43,16 +43,24 @@ export default function Settings() {
   };
 
   const handleSaveProfile = async () => {
+    if (!name || name.trim() === '') {
+      toast.error('Name cannot be empty');
+      return;
+    }
+    
     setSaving(true);
     try {
       const params = new URLSearchParams();
-      if (name) params.append('name', name);
+      params.append('name', name.trim());
       if (language) params.append('language', language);
       
-      await axios.put(`${API}/user/profile?${params.toString()}`);
-      toast.success('Profile updated successfully!');
+      const response = await axios.put(`${API}/user/profile?${params.toString()}`);
+      if (response.data) {
+        toast.success('Profile updated successfully!');
+      }
     } catch (error) {
-      toast.error('Failed to update profile');
+      console.error('Profile update error:', error);
+      toast.error(error.response?.data?.detail || 'Failed to update profile');
     } finally {
       setSaving(false);
     }
