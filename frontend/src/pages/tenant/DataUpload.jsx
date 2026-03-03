@@ -15,8 +15,8 @@ import { useI18n } from '../../lib/i18n';
 
 const API = `${import.meta.env.VITE_BACKEND_URL}/api`;
 
-// Chunk size: 5MB for maximum reliability
-const CHUNK_SIZE = 5 * 1024 * 1024;
+// Chunk size: 2MB for maximum reliability on slow networks
+const CHUNK_SIZE = 2 * 1024 * 1024;
 
 export default function DataUpload() {
   const { tenantId } = useParams();
@@ -105,12 +105,15 @@ export default function DataUpload() {
     } catch (error) {
       if (error.name === 'AbortError' || error.message?.includes('aborted')) {
         toast.error('Upload cancelled');
+        setUploadStatus('Upload cancelled');
       } else {
         console.error('Upload error:', error);
-        toast.error(error.response?.data?.detail || error.message || 'Upload failed');
+        const errorMsg = error.response?.data?.detail || error.message || 'Upload failed';
+        toast.error(errorMsg);
+        setUploadStatus(`Error: ${errorMsg}. Click "Upload Dataset" to retry.`);
       }
+      // Don't reset progress - keep the file selected so user can retry
       setUploadProgress(0);
-      setUploadStatus('');
     } finally {
       setUploading(false);
       abortController.current = null;
@@ -156,11 +159,11 @@ export default function DataUpload() {
         const chunk = file.slice(start, end);
         const chunkSize = end - start;
         
-        // Retry logic for each chunk
+        // Retry logic for each chunk - 5 attempts with longer waits
         let success = false;
         let lastError = null;
         
-        for (let attempt = 1; attempt <= 3 && !success; attempt++) {
+        for (let attempt = 1; attempt <= 5 && !success; attempt++) {
           try {
             const formData = new FormData();
             formData.append('file', chunk, `chunk_${chunkIndex}`);
@@ -170,7 +173,7 @@ export default function DataUpload() {
               formData,
               { 
                 headers: { 'Content-Type': 'multipart/form-data' },
-                timeout: 180000, // 3 minute timeout per chunk
+                timeout: 300000, // 5 minute timeout per chunk
                 signal: abortController.current?.signal
               }
             );
@@ -191,15 +194,22 @@ export default function DataUpload() {
             
           } catch (error) {
             lastError = error;
-            if (attempt < 3) {
-              setUploadStatus(`Retrying chunk ${chunkIndex + 1}/${chunks} (attempt ${attempt + 1}/3)...`);
-              await new Promise(resolve => setTimeout(resolve, 2000 * attempt));
+            console.error(`Chunk ${chunkIndex + 1} attempt ${attempt} failed:`, error.message);
+            if (attempt < 5) {
+              const waitTime = 3000 * attempt; // 3s, 6s, 9s, 12s
+              setUploadStatus(`Chunk ${chunkIndex + 1} failed. Retrying in ${waitTime/1000}s (attempt ${attempt + 1}/5)...`);
+              await new Promise(resolve => setTimeout(resolve, waitTime));
             }
           }
         }
         
         if (!success) {
-          throw lastError || new Error(`Failed to upload chunk ${chunkIndex + 1}`);
+          // Don't throw - show error and let user retry
+          const errorMsg = lastError?.message || 'Network error';
+          setUploadStatus(`Failed at chunk ${chunkIndex + 1}/${chunks}: ${errorMsg}. Please try again.`);
+          toast.error(`Upload failed at chunk ${chunkIndex + 1}. Please try again.`);
+          setUploading(false);
+          return; // Exit without throwing
         }
       }
 
@@ -297,8 +307,8 @@ export default function DataUpload() {
 
   const getEstimatedTime = () => {
     if (!file) return '';
-    // Estimate based on 2 MB/s average speed
-    const estimatedSpeed = 2;
+    // Estimate based on 0.5 MB/s average speed (conservative for slow networks)
+    const estimatedSpeed = 0.5;
     const seconds = file.size / (1024 * 1024) / estimatedSpeed;
     if (seconds < 60) return `~${Math.ceil(seconds)}s`;
     if (seconds < 3600) return `~${Math.ceil(seconds / 60)}m`;
