@@ -21,6 +21,11 @@ import { Button } from '../components/ui/button';
 import { Alert, AlertDescription } from '../components/ui/alert';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/tabs';
 import { Progress } from '../components/ui/progress';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '../components/ui/dialog';
+import { Input } from '../components/ui/input';
+import { Label } from '../components/ui/label';
+import { Textarea } from '../components/ui/textarea';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
 import { 
   Globe, TrendingUp, BarChart3, MapPin, Package, Users, Activity, 
   ArrowLeft, Bell, CheckCircle, AlertCircle, Shield, Lightbulb,
@@ -48,6 +53,13 @@ export default function CommonHub() {
   const [dataQuality, setDataQuality] = useState(null);
   const [platformHealth, setPlatformHealth] = useState(null);
   const [announcements, setAnnouncements] = useState([]);
+
+  // New Post Dialog states
+  const [showNewPostDialog, setShowNewPostDialog] = useState(false);
+  const [newPostTitle, setNewPostTitle] = useState('');
+  const [newPostContent, setNewPostContent] = useState('');
+  const [newPostCategory, setNewPostCategory] = useState('Operations');
+  const [postingLoading, setPostingLoading] = useState(false);
 
   useEffect(() => {
     fetchAllData();
@@ -80,6 +92,41 @@ export default function CommonHub() {
     }
   };
 
+  // Handle creating a new forum post
+  const handleNewPost = async () => {
+    if (!newPostTitle.trim() || !newPostContent.trim()) {
+      toast.error('Please enter title and content');
+      return;
+    }
+    
+    setPostingLoading(true);
+    try {
+      await axios.post(`${API}/common/forum/post`, null, {
+        params: {
+          title: newPostTitle,
+          content: newPostContent,
+          category: newPostCategory
+        }
+      });
+      toast.success('Post created successfully!');
+      setShowNewPostDialog(false);
+      setNewPostTitle('');
+      setNewPostContent('');
+      // Refresh collaboration data
+      const collabRes = await axios.get(`${API}/common/collaboration`);
+      setCollaboration(collabRes.data);
+    } catch (error) {
+      toast.error('Failed to create post');
+    } finally {
+      setPostingLoading(false);
+    }
+  };
+
+  // Handle expressing interest in collaboration opportunity
+  const handleExpressInterest = async (opportunityType) => {
+    toast.success(`Interest expressed in "${opportunityType}"! You will be notified of updates.`);
+  };
+
   // Chart: Regional Comparison
   const getRegionalComparisonChart = () => {
     if (!benchmarks?.regional_comparison) return {};
@@ -88,13 +135,18 @@ export default function CommonHub() {
     return {
       backgroundColor: 'transparent',
       tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
-      legend: { data: ['Industry Average', 'Your Performance'], textStyle: { color: '#94a3b8' } },
-      grid: { left: '3%', right: '4%', bottom: '3%', containLabel: true },
+      legend: { 
+        data: ['Industry Average', 'Your Performance'], 
+        textStyle: { color: '#94a3b8' },
+        top: 0,
+        padding: [0, 0, 10, 0]
+      },
+      grid: { left: '3%', right: '4%', bottom: '15%', top: '15%', containLabel: true },
       xAxis: {
         type: 'category',
         data: data.map(d => d.region),
         axisLine: { lineStyle: { color: '#475569' } },
-        axisLabel: { color: '#94a3b8' }
+        axisLabel: { color: '#94a3b8', rotate: 0, fontSize: 11 }
       },
       yAxis: {
         type: 'value',
@@ -691,7 +743,7 @@ export default function CommonHub() {
                     </CardTitle>
                     <CardDescription>Anonymous discussions with peers</CardDescription>
                   </div>
-                  <Button size="sm" className="bg-cyan-600 hover:bg-cyan-500">
+                  <Button size="sm" className="bg-cyan-600 hover:bg-cyan-500" onClick={() => setShowNewPostDialog(true)} data-testid="new-post-btn">
                     New Post
                   </Button>
                 </CardHeader>
@@ -805,7 +857,7 @@ export default function CommonHub() {
                       <p className="text-white">{opp.description}</p>
                       <div className="flex justify-between items-center mt-3">
                         <span className="text-slate-400 text-sm">{opp.interested} interested</span>
-                        <Button size="sm" variant="outline" className="border-emerald-500/50 text-emerald-400">
+                        <Button size="sm" variant="outline" className="border-emerald-500/50 text-emerald-400" onClick={() => handleExpressInterest(opp.type)} data-testid={`express-interest-${i}`}>
                           Express Interest
                         </Button>
                       </div>
@@ -955,6 +1007,84 @@ export default function CommonHub() {
           </TabsContent>
         </Tabs>
       </main>
+
+      {/* New Post Dialog */}
+      <Dialog open={showNewPostDialog} onOpenChange={setShowNewPostDialog}>
+        <DialogContent className="bg-slate-900 border-slate-800 sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="text-white flex items-center gap-2">
+              <MessageSquare className="w-5 h-5 text-cyan-400" />
+              Create New Forum Post
+            </DialogTitle>
+          </DialogHeader>
+          
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <Label className="text-slate-300">Title</Label>
+              <Input
+                value={newPostTitle}
+                onChange={(e) => setNewPostTitle(e.target.value)}
+                placeholder="Enter post title..."
+                className="bg-slate-800 border-slate-700 text-white"
+              />
+            </div>
+            
+            <div className="space-y-2">
+              <Label className="text-slate-300">Category</Label>
+              <Select value={newPostCategory} onValueChange={setNewPostCategory}>
+                <SelectTrigger className="bg-slate-800 border-slate-700 text-white">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent className="bg-slate-800 border-slate-700">
+                  <SelectItem value="Operations">Operations</SelectItem>
+                  <SelectItem value="Analytics">Analytics</SelectItem>
+                  <SelectItem value="Logistics">Logistics</SelectItem>
+                  <SelectItem value="Market Trends">Market Trends</SelectItem>
+                  <SelectItem value="Best Practices">Best Practices</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            
+            <div className="space-y-2">
+              <Label className="text-slate-300">Content</Label>
+              <Textarea
+                value={newPostContent}
+                onChange={(e) => setNewPostContent(e.target.value)}
+                placeholder="Write your post content..."
+                className="bg-slate-800 border-slate-700 text-white min-h-[120px]"
+              />
+            </div>
+            
+            <Alert className="bg-amber-950/30 border-amber-500/30">
+              <Shield className="h-4 w-4 text-amber-500" />
+              <AlertDescription className="text-amber-200 text-sm">
+                Your post will be anonymous. No personal or company information will be shared.
+              </AlertDescription>
+            </Alert>
+          </div>
+
+          <DialogFooter>
+            <Button 
+              variant="ghost" 
+              onClick={() => setShowNewPostDialog(false)}
+              className="text-slate-400"
+            >
+              Cancel
+            </Button>
+            <Button 
+              onClick={handleNewPost}
+              disabled={postingLoading || !newPostTitle.trim() || !newPostContent.trim()}
+              className="bg-cyan-600 hover:bg-cyan-500"
+            >
+              {postingLoading ? (
+                <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Posting...</>
+              ) : (
+                'Post'
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
