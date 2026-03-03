@@ -1753,12 +1753,7 @@ async def complete_chunked_upload(
         # Clear existing data and insert new in batches
         await db.sales_data.delete_many({"tenant_id": tenant_id})
         
-        # Limit records for very large files to prevent MongoDB issues
-        max_records = 500000  # 500K records max
-        if len(df) > max_records:
-            logger.warning(f"File has {len(df)} records, limiting to {max_records}")
-            df = df.head(max_records)
-        
+        # No limit on records - process all data
         records = df.to_dict('records')
         batch_size = 10000  # Increased to 10K for maximum speed
         
