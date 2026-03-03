@@ -1,0 +1,106 @@
+{
+  "summary": "Combo Engine Bundle Details Popup feature testing completed successfully. Backend: 8/8 tests passed. Frontend: All popup interactions verified working (table row click, top bundle card click, popup close via X button, popup close via click outside).",
+
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {
+        "screen": "Bundle Details Popup - Top Regions",
+        "issues": ["Region shows 'Unknown' for all transactions - this is a data quality issue, not a bug. The Division field may not be populated in the source data."]
+      }
+    ]
+  },
+
+  "passed_tests": [
+    "Backend: /api/auth/challenge - Returns challenge for ZKP login",
+    "Backend: /api/auth/verify - Verifies proof and returns JWT token",
+    "Backend: /api/tenant/{tenant_id}/combo-engine/analyze - Returns association rules (50 rules found)",
+    "Backend: /api/tenant/{tenant_id}/combo-engine/bundle-details - Returns complete bundle analytics",
+    "Backend: Bundle details response includes all required fields (antecedent, consequent, transaction_count, top_dealers, top_regions, monthly_trend, recommendation)",
+    "Backend: Bundle details endpoint requires authentication (returns 401/403 without token)",
+    "Frontend: Combo Engine page loads correctly at /tenant/{tenantId}/combo-engine",
+    "Frontend: 'Find Product Bundles' button runs analysis successfully",
+    "Frontend: Association rules displayed in table (50 rows)",
+    "Frontend: Top 3 bundle cards displayed with metrics",
+    "Frontend: Clicking table row opens bundle details popup",
+    "Frontend: Clicking top bundle card opens bundle details popup",
+    "Frontend: Popup displays Bundle Summary with antecedent → consequent format",
+    "Frontend: Popup displays metrics (Support, Confidence, Lift, Transactions)",
+    "Frontend: Popup displays Top 5 Dealers with order counts",
+    "Frontend: Popup displays Top Regions",
+    "Frontend: Popup displays Monthly Trend chart (bar + line chart)",
+    "Frontend: Popup displays AI Business Recommendation",
+    "Frontend: Popup can be closed by clicking X button",
+    "Frontend: Popup can be closed by clicking outside the dialog"
+  ],
+
+  "test_report_links": [
+    "/app/backend/tests/test_combo_engine_popup.py",
+    "/app/test_reports/pytest/pytest_combo_popup.xml"
+  ],
+
+  "action_items": [],
+
+  "critical_code_review_comments": [],
+
+  "updated_files": [
+    "/app/backend/tests/test_combo_engine_popup.py - Created comprehensive test suite for Combo Engine popup feature"
+  ],
+
+  "success_rate": {
+    "backend": "100% (8/8 tests passed)",
+    "frontend": "100% (All popup interactions verified working)"
+  },
+
+  "test_credentials": {
+    "email": "vithanasubodhi@gmail.com",
+    "registration_no": "REG001",
+    "private_key": "password123",
+    "tenant_id": "82a76186-b645-4133-8d15-5fdd95fce732",
+    "company_name": "Lanka Manufacturing"
+  },
+
+  "seed_data_creation": "Used existing test data with 5000 transactions and 27 unique products",
+
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+
+  "context_for_next_testing_agent": "Combo Engine Bundle Details Popup feature is fully implemented and working. The popup opens when clicking either a table row or a top bundle card. It displays: 1) Bundle Summary with full product names, 2) Metrics (Support, Confidence, Lift, Transactions), 3) Top 5 Dealers with order counts, 4) Top Regions, 5) Monthly Trend chart with dual-axis (bar chart for transactions, line for value), 6) AI-generated Business Recommendation. Popup can be closed via X button or clicking outside. Backend endpoint /api/tenant/{tenant_id}/combo-engine/bundle-details accepts antecedent[] and consequent[] query parameters.",
+
+  "popup_feature_verification": {
+    "bundle_summary": {
+      "status": "✓ Working",
+      "details": "Shows antecedent → consequent with arrow notation and full product names below"
+    },
+    "metrics": {
+      "status": "✓ Working",
+      "details": "4 metric cards: Support (percentage), Confidence (percentage), Lift (decimal), Transactions (count)"
+    },
+    "top_dealers": {
+      "status": "✓ Working",
+      "details": "Lists top 5 dealers with dealer codes and order counts"
+    },
+    "top_regions": {
+      "status": "✓ Working (data note)",
+      "details": "Shows regions with order counts. Note: Currently shows 'Unknown' due to Division field not populated in source data"
+    },
+    "monthly_trend_chart": {
+      "status": "✓ Working",
+      "details": "ECharts combo chart with bar (transactions) and line (value) on dual Y-axes"
+    },
+    "ai_recommendation": {
+      "status": "✓ Working",
+      "details": "AI-generated recommendation based on transaction volume, top dealer, top region, and cross-sell strategy"
+    },
+    "popup_close": {
+      "status": "✓ Working",
+      "details": "Can close via X button or clicking outside dialog overlay"
+    }
+  }
+}

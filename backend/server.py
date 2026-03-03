@@ -3314,6 +3314,138 @@ async def analyze_product_bundles(
         
         raise HTTPException(status_code=500, detail=f"Analysis failed: {error_msg}")
 
+@api_router.post("/tenant/{tenant_id}/combo-engine/bundle-details")
+async def get_bundle_details(
+    tenant_id: str,
+    user: dict = Depends(get_current_user),
+    antecedent: List[str] = Query(...),
+    consequent: List[str] = Query(...)
+):
+    """Get detailed analytics for a specific product bundle"""
+    await verify_tenant_access(user, tenant_id)
+    
+    try:
+        bundle_products = list(set(antecedent + consequent))
+        
+        # Get all transactions containing ALL products in the bundle
+        pipeline = [
+            {"$match": {"tenant_id": tenant_id, "Brand": {"$in": bundle_products}}},
+            {"$group": {
+                "_id": {"dealer": "$DebCode", "year": "$Year", "month": "$Month"},
+                "products": {"$addToSet": "$Brand"},
+                "dealer_name": {"$first": "$Debtors_Name"},
+                "region": {"$first": "$Division"},
+                "total_qty": {"$sum": "$Net_Sales_Qty"},
+                "total_value": {"$sum": "$Net_Sales_Value"}
+            }}
+        ]
+        transactions = await db.sales_data.aggregate(pipeline).to_list(10000)
+        
+        # Filter to only transactions that contain ALL bundle products
+        bundle_transactions = [
+            t for t in transactions 
+            if all(p in t["products"] for p in bundle_products)
+        ]
+        
+        transaction_count = len(bundle_transactions)
+        
+        # Top 5 Dealers
+        dealer_stats = {}
+        for t in bundle_transactions:
+            dealer = t["_id"]["dealer"]
+            name = t.get("dealer_name", dealer)
+            if dealer not in dealer_stats:
+                dealer_stats[dealer] = {"name": name, "count": 0, "value": 0}
+            dealer_stats[dealer]["count"] += 1
+            dealer_stats[dealer]["value"] += t.get("total_value", 0) or 0
+        
+        top_dealers = sorted(
+            [{"dealer_code": k, **v} for k, v in dealer_stats.items()],
+            key=lambda x: x["count"],
+            reverse=True
+        )[:5]
+        
+        # Top Regions
+        region_stats = {}
+        for t in bundle_transactions:
+            region = t.get("region") or "Unknown"
+            if region not in region_stats:
+                region_stats[region] = {"count": 0, "value": 0}
+            region_stats[region]["count"] += 1
+            region_stats[region]["value"] += t.get("total_value", 0) or 0
+        
+        top_regions = sorted(
+            [{"region": k, **v} for k, v in region_stats.items()],
+            key=lambda x: x["count"],
+            reverse=True
+        )[:5]
+        
+        # Monthly Trend
+        monthly_data = {}
+        for t in bundle_transactions:
+            year = t["_id"]["year"]
+            month = t["_id"]["month"]
+            key = f"{year}-{str(month).zfill(2)}"
+            if key not in monthly_data:
+                monthly_data[key] = {"count": 0, "value": 0}
+            monthly_data[key]["count"] += 1
+            monthly_data[key]["value"] += t.get("total_value", 0) or 0
+        
+        monthly_trend = [
+            {"month": k, "transactions": v["count"], "value": round(v["value"], 2)}
+            for k, v in sorted(monthly_data.items())
+        ]
+        
+        # Generate AI Recommendation based on the data
+        recommendation = generate_bundle_recommendation(
+            antecedent, consequent, transaction_count, top_dealers, top_regions
+        )
+        
+        return {
+            "antecedent": antecedent,
+            "consequent": consequent,
+            "transaction_count": transaction_count,
+            "top_dealers": top_dealers,
+            "top_regions": top_regions,
+            "monthly_trend": monthly_trend,
+            "recommendation": recommendation
+        }
+        
+    except Exception as e:
+        logger.error(f"Bundle details error: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Failed to get bundle details: {str(e)}")
+
+
+def generate_bundle_recommendation(antecedent, consequent, transaction_count, top_dealers, top_regions):
+    """Generate a business recommendation for a product bundle"""
+    bundle_str = f"{', '.join(antecedent)} → {', '.join(consequent)}"
+    
+    recommendations = []
+    
+    # Transaction volume insight
+    if transaction_count > 100:
+        recommendations.append(f"This bundle has strong market presence with {transaction_count} transactions. Consider creating a formal bundled offering.")
+    elif transaction_count > 20:
+        recommendations.append(f"This bundle shows moderate adoption ({transaction_count} transactions). Test targeted promotions to increase uptake.")
+    else:
+        recommendations.append(f"This bundle has limited transactions ({transaction_count}). Consider promotional campaigns to boost awareness.")
+    
+    # Dealer insight
+    if top_dealers:
+        top_dealer = top_dealers[0]
+        recommendations.append(f"Top performing dealer is '{top_dealer['name']}' with {top_dealer['count']} bundle purchases. Leverage their success as a case study.")
+    
+    # Regional insight
+    if top_regions and top_regions[0]['region'] != 'Unknown':
+        top_region = top_regions[0]
+        recommendations.append(f"Strongest performance in '{top_region['region']}' region. Prioritize marketing efforts in this area.")
+    
+    # Cross-selling strategy
+    recommendations.append(f"When customers purchase {', '.join(antecedent)}, proactively suggest {', '.join(consequent)} to increase basket size.")
+    
+    return " | ".join(recommendations)
+
+
 # ============== KPI & A/B TESTING ==============
 
 @api_router.post("/tenant/{tenant_id}/ab-test")
