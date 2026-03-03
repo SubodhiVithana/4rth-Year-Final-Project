@@ -2204,7 +2204,112 @@ async def train_forecast_model(
     }
 
 
-# ============== ADVANCED ML TRAINING WITH HYPERPARAMETER TUNING ==============
+@api_router.post("/tenant/{tenant_id}/forecast/export-pdf")
+async def export_forecast_pdf(
+    tenant_id: str,
+    data: dict,
+    user: dict = Depends(get_current_user)
+):
+    """Export forecast predictions as PDF with chart"""
+    await verify_tenant_access(user, tenant_id)
+    
+    try:
+        import base64
+        
+        buffer = io.BytesIO()
+        doc = SimpleDocTemplate(buffer, pagesize=A4)
+        styles = getSampleStyleSheet()
+        elements = []
+        
+        # Title
+        elements.append(Paragraph("Forecast Predictions Report", styles['Title']))
+        elements.append(Paragraph(f"Generated: {datetime.now().strftime('%Y-%m-%d %H:%M')}", styles['Normal']))
+        elements.append(Spacer(1, 20))
+        
+        # Model Summary
+        local_model = data.get('localModel', {})
+        global_model = data.get('globalModel', {})
+        
+        elements.append(Paragraph("Model Performance Summary", styles['Heading2']))
+        elements.append(Spacer(1, 10))
+        
+        summary_data = [
+            ["Metric", "Local Model", "Global Model"],
+            ["MAE", str(local_model.get('mae', 'N/A')), str(global_model.get('mae', 'N/A'))],
+            ["MAPE", f"{local_model.get('mape', 'N/A')}%", f"{global_model.get('mape', 'N/A')}%"],
+            ["Version", str(local_model.get('version', 'N/A')), str(global_model.get('version', 'N/A'))],
+        ]
+        
+        summary_table = Table(summary_data, colWidths=[120, 120, 120])
+        summary_table.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#0ea5e9')),
+            ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke),
+            ('FONTSIZE', (0, 0), (-1, -1), 10),
+            ('GRID', (0, 0), (-1, -1), 1, colors.black),
+            ('ALIGN', (1, 0), (-1, -1), 'CENTER'),
+        ]))
+        elements.append(summary_table)
+        elements.append(Spacer(1, 20))
+        
+        # Chart Image (if provided)
+        chart_image = data.get('chartImage', '')
+        if chart_image and chart_image.startswith('data:image'):
+            try:
+                img_data = chart_image.split(',')[1]
+                img_bytes = base64.b64decode(img_data)
+                img_buffer = io.BytesIO(img_bytes)
+                
+                from reportlab.lib.units import inch
+                from reportlab.platypus import Image as RLImage
+                
+                elements.append(Paragraph("Forecast Chart", styles['Heading2']))
+                elements.append(Spacer(1, 10))
+                
+                img = RLImage(img_buffer, width=6*inch, height=3*inch)
+                elements.append(img)
+                elements.append(Spacer(1, 20))
+            except Exception as img_error:
+                logger.warning(f"Could not include chart image: {img_error}")
+        
+        # Predictions Table
+        predictions = data.get('predictions', [])
+        if predictions:
+            elements.append(Paragraph("Monthly Predictions", styles['Heading2']))
+            elements.append(Spacer(1, 10))
+            
+            pred_data = [["Month", "Local Model", "Global Model", "Difference"]]
+            for p in predictions:
+                pred_data.append([
+                    str(p.get('month', '')),
+                    f"{p.get('local', 0):,}",
+                    f"{p.get('global', 0):,}",
+                    f"{p.get('difference', 0):,}"
+                ])
+            
+            pred_table = Table(pred_data, colWidths=[80, 100, 100, 100])
+            pred_table.setStyle(TableStyle([
+                ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#22c55e')),
+                ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke),
+                ('FONTSIZE', (0, 0), (-1, -1), 10),
+                ('GRID', (0, 0), (-1, -1), 1, colors.black),
+                ('ALIGN', (1, 0), (-1, -1), 'RIGHT'),
+            ]))
+            elements.append(pred_table)
+        
+        doc.build(elements)
+        buffer.seek(0)
+        
+        await log_activity(tenant_id, user['id'], "forecast_pdf_export", {})
+        
+        return StreamingResponse(
+            buffer,
+            media_type="application/pdf",
+            headers={"Content-Disposition": f"attachment; filename=forecast_report_{tenant_id}.pdf"}
+        )
+        
+    except Exception as e:
+        logger.error(f"PDF export error: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Failed to generate PDF: {str(e)}")
 
 class MLHyperparameters(BaseModel):
     # Prophet parameters
