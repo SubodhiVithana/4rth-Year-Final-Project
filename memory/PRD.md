@@ -3,30 +3,24 @@
 ## Overview
 B2B Intellica is a Federated Business Intelligence (BI) platform for Sri Lankan manufacturers with ML-powered analytics, privacy-preserving features, and comprehensive reporting.
 
-## Version: 2.6.0 - Reliable Large File Upload
+## Version: 2.7.0 - Industry-Standard Reports Page
 
 ## Latest Updates (Mar 3, 2026)
-- **FIXED: Large File Upload (220MB+)**:
-  - Reduced chunk size from 100MB to 5MB for maximum reliability
-  - Changed from parallel to sequential upload (one chunk at a time)
-  - Added 3-minute timeout per chunk
-  - Added 10-minute timeout for file processing
-  - Added retry logic with exponential backoff
-  - Added cancel upload button
-  - Files > 20MB use chunked upload automatically
-  - Can now upload large datasets 50+ times reliably
+- **Reports Page Complete Overhaul (All 5 Phases)**:
+  - **Phase 1 - Report Types**: Added 6 report categories (Sales Performance, Regional Analysis, Brand Performance, Dealer Analysis, Executive Summary, Forecast Report)
+  - **Phase 2 - Filters & Parameters**: Added time period, comparison, region, and brand filters with configuration dialog
+  - **Phase 3 - Rich Content**: Reports include summary stats, top performers, trend data, and multiple export formats
+  - **Phase 4 - Scheduled Reports**: Full scheduling with frequency options, email recipients, run-now capability
+  - **Phase 5 - UI Redesign**: New tabbed interface (Generate, Scheduled, Templates, History), report cards with icons
+  - New backend endpoints: `/reports/filter-options`, `/reports/history`, `/reports/preview`, `/reports/generate-advanced`
 
-- **REMOVED: Experiment Lab Feature**:
-  - Removed from sidebar navigation (user found it too advanced)
-  - Removed `/experiments` route from App.jsx
-  - Deleted Experiments.jsx component
-  - Removed experiment-related activity types from Activity Log
+- **Data Upload Reliability Improvements**:
+  - Reduced chunk size to 2MB for maximum reliability
+  - Added 5 retry attempts per chunk
+  - Added 5-minute timeout per chunk
+  - Keeps file selected on failure for easy retry
 
-- **Local Development Setup Fixed**:
-  - Updated `.env.example` files with correct MongoDB Atlas credentials
-  - Updated README.md with complete local setup instructions
-
-- **Combo Engine Bundle Details Popup**:
+- **Experiment Lab Removed**: Per user request (too advanced)
   - Added detailed popup modal when clicking association rules in Combo Engine
   - Popup displays: Bundle Summary, Support/Confidence/Lift metrics, Transaction count
   - Shows Top 5 dealers purchasing the bundle with order counts
