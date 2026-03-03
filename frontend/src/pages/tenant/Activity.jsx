@@ -26,8 +26,6 @@ const actionIcons = {
   federated_round: Globe,
   federated_local_train: Globe,
   key_reissue: History,
-  experiment_created: TestTube,
-  experiment_run: TestTube,
   email_settings_updated: FileText
 };
 
@@ -45,8 +43,6 @@ const actionColors = {
   federated_round: 'text-emerald-500 bg-emerald-500/20',
   federated_local_train: 'text-emerald-500 bg-emerald-500/20',
   key_reissue: 'text-amber-500 bg-amber-500/20',
-  experiment_created: 'text-violet-500 bg-violet-500/20',
-  experiment_run: 'text-violet-500 bg-violet-500/20',
   email_settings_updated: 'text-slate-400 bg-slate-500/20'
 };
 
@@ -64,8 +60,6 @@ const actionLabels = {
   federated_round: 'Federated Round',
   federated_local_train: 'Local Model Training',
   key_reissue: 'Key Re-issued',
-  experiment_created: 'Experiment Created',
-  experiment_run: 'Experiment Run',
   email_settings_updated: 'Email Settings Updated'
 };
 
@@ -159,7 +153,6 @@ export default function Activity() {
                 <SelectItem value="ab_test" className="text-white">A/B Test</SelectItem>
                 <SelectItem value="report_generate" className="text-white">Report Generate</SelectItem>
                 <SelectItem value="federated_round" className="text-white">Federated Round</SelectItem>
-                <SelectItem value="experiment_run" className="text-white">Experiment Run</SelectItem>
               </SelectContent>
             </Select>
             <div className="text-slate-400 text-sm">

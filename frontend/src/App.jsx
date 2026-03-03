@@ -51,7 +51,6 @@ import TenantDashboard from "./pages/TenantDashboard";
 import Overview from "./pages/tenant/Overview";
 import DataUpload from "./pages/tenant/DataUpload";
 import Training from "./pages/tenant/Training";
-import Experiments from "./pages/tenant/Experiments";
 import Drilldown from "./pages/tenant/Drilldown";
 import ComboEngine from "./pages/tenant/ComboEngine";
 import KPITesting from "./pages/tenant/KPITesting";
@@ -175,7 +174,6 @@ function AppRoutes() {
         
         {/* Machine Learning */}
         <Route path="training" element={<Training />} />
-        <Route path="experiments" element={<Experiments />} />
         
         {/* Advanced Analytics */}
         <Route path="combo-engine" element={<ComboEngine />} />
