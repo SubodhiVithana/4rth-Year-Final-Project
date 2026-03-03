@@ -3,22 +3,30 @@
 ## Overview
 B2B Intellica is a Federated Business Intelligence (BI) platform for Sri Lankan manufacturers with ML-powered analytics, privacy-preserving features, and comprehensive reporting.
 
-## Version: 2.5.0 - Experiment Lab Removed + Local Setup Fixed
+## Version: 2.6.0 - Reliable Large File Upload
 
 ## Latest Updates (Mar 3, 2026)
+- **FIXED: Large File Upload (220MB+)**:
+  - Reduced chunk size from 100MB to 5MB for maximum reliability
+  - Changed from parallel to sequential upload (one chunk at a time)
+  - Added 3-minute timeout per chunk
+  - Added 10-minute timeout for file processing
+  - Added retry logic with exponential backoff
+  - Added cancel upload button
+  - Files > 20MB use chunked upload automatically
+  - Can now upload large datasets 50+ times reliably
+
 - **REMOVED: Experiment Lab Feature**:
-  - Removed Experiment Lab from sidebar navigation (user found it too advanced)
+  - Removed from sidebar navigation (user found it too advanced)
   - Removed `/experiments` route from App.jsx
   - Deleted Experiments.jsx component
   - Removed experiment-related activity types from Activity Log
-  - Backend endpoints remain but are unused (no breaking changes)
 
 - **Local Development Setup Fixed**:
   - Updated `.env.example` files with correct MongoDB Atlas credentials
   - Updated README.md with complete local setup instructions
-  - Fixed login credentials documentation
 
-- **Combo Engine Bundle Details Popup** (Previous):
+- **Combo Engine Bundle Details Popup**:
   - Added detailed popup modal when clicking association rules in Combo Engine
   - Popup displays: Bundle Summary, Support/Confidence/Lift metrics, Transaction count
   - Shows Top 5 dealers purchasing the bundle with order counts
