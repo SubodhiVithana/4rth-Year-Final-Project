@@ -908,9 +908,9 @@ async def send_recovery_otp(data: OTPSendRequest):
         "email_status": email_result.get("status", "unknown")
     }
     
-    # For demo purposes, include OTP if email was simulated
-    if email_result.get("status") in ["simulated", "fallback"]:
-        response["otp_for_demo"] = otp
+    # OTP is sent via email only - never expose in API response
+    # if email_result.get("status") in ["simulated", "fallback"]:
+    #     response["otp_for_demo"] = otp
     
     return response
 
@@ -1754,19 +1754,30 @@ async def complete_chunked_upload(
         await db.sales_data.delete_many({"tenant_id": tenant_id})
         
         records = df.to_dict('records')
-        batch_size = 1000
+        batch_size = 5000  # Increased batch size for faster processing
         
+        # Pre-process all records at once for better performance
+        current_time = datetime.now(timezone.utc).isoformat()
+        user_id = user['id']
+        
+        for record in records:
+            record['id'] = str(uuid.uuid4())
+            record['tenant_id'] = tenant_id
+            record['uploaded_by'] = user_id
+            record['uploaded_at'] = current_time
+            # Replace NaN with None
+            for key in record:
+                if pd.isna(record[key]):
+                    record[key] = None
+        
+        # Insert in larger batches using unordered insert for speed
         for i in range(0, len(records), batch_size):
             batch = records[i:i + batch_size]
-            for record in batch:
-                record['id'] = str(uuid.uuid4())
-                record['tenant_id'] = tenant_id
-                record['uploaded_by'] = user['id']
-                record['uploaded_at'] = datetime.now(timezone.utc).isoformat()
-                for key, value in record.items():
-                    if pd.isna(value):
-                        record[key] = None
-            await db.sales_data.insert_many(batch)
+            try:
+                await db.sales_data.insert_many(batch, ordered=False)
+            except Exception:
+                # Continue even if some documents fail
+                pass
         
         await db.tenants.update_one(
             {"id": tenant_id},

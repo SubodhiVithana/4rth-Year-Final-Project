@@ -207,7 +207,7 @@ B2B Intellica - Privacy-Preserving BI Platform`;
       });
       setRecoveryRegNo(response.data.registration_no);
       setRecoveryStep('otp');
-      toast.success(`OTP sent to your email! For demo: ${response.data.otp_for_demo}`);
+      toast.success(`OTP sent to your email! Check your inbox.`);
     } catch (error) {
       toast.error(error.response?.data?.detail || 'Failed to send OTP');
     } finally {
@@ -706,6 +706,23 @@ B2B Intellica - Privacy-Preserving BI Platform`;
                 Your private key is never transmitted. Only the proof is sent.
               </AlertDescription>
             </Alert>
+
+            {/* Forgot Private Key Link */}
+            <div className="text-center pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowKeyDialog(false);
+                  setLoginStep('credentials');
+                  setActiveTab('recovery');
+                  setRecoveryEmail(loginEmail);
+                }}
+                className="text-cyan-400 hover:text-cyan-300 text-sm underline"
+                data-testid="forgot-key-link"
+              >
+                Forgot your private key? Go to Recovery
+              </button>
+            </div>
           </div>
 
           <DialogFooter>
