@@ -3,74 +3,74 @@
   "features": [
     {
       "type": "Feature",
-      "properties": { "name": "Western", "code": "WP", "capital": "Colombo" },
+      "properties": { "name": "Northern", "code": "NP" },
       "geometry": {
         "type": "Polygon",
-        "coordinates": [[[79.83, 7.21], [80.18, 7.21], [80.18, 6.75], [79.83, 6.75], [79.83, 7.21]]]
+        "coordinates": [[[80.0, 9.8], [80.4, 9.8], [80.5, 9.5], [80.2, 9.2], [80.4, 9.0], [80.2, 8.6], [79.9, 8.7], [79.7, 9.0], [79.8, 9.4], [80.0, 9.8]]]
       }
     },
     {
       "type": "Feature",
-      "properties": { "name": "Central", "code": "CP", "capital": "Kandy" },
+      "properties": { "name": "North Central", "code": "NC" },
       "geometry": {
         "type": "Polygon",
-        "coordinates": [[[80.18, 7.65], [80.95, 7.65], [80.95, 7.0], [80.18, 7.0], [80.18, 7.65]]]
+        "coordinates": [[[80.2, 8.6], [80.8, 8.6], [81.0, 8.2], [80.9, 7.8], [80.5, 7.6], [80.1, 7.8], [79.9, 8.2], [79.9, 8.7], [80.2, 8.6]]]
       }
     },
     {
       "type": "Feature",
-      "properties": { "name": "Southern", "code": "SP", "capital": "Galle" },
+      "properties": { "name": "North Western", "code": "NW" },
       "geometry": {
         "type": "Polygon",
-        "coordinates": [[[80.0, 6.75], [80.85, 6.75], [80.85, 5.92], [80.0, 5.92], [80.0, 6.75]]]
+        "coordinates": [[[79.7, 9.0], [79.9, 8.7], [79.9, 8.2], [80.1, 7.8], [80.0, 7.4], [79.8, 7.2], [79.6, 7.4], [79.5, 7.8], [79.6, 8.4], [79.7, 9.0]]]
       }
     },
     {
       "type": "Feature",
-      "properties": { "name": "Northern", "code": "NP", "capital": "Jaffna" },
+      "properties": { "name": "Eastern", "code": "EP" },
       "geometry": {
         "type": "Polygon",
-        "coordinates": [[[79.7, 9.85], [80.45, 9.85], [80.45, 8.85], [79.7, 8.85], [79.7, 9.85]]]
+        "coordinates": [[[80.8, 8.6], [81.2, 8.4], [81.5, 8.0], [81.6, 7.4], [81.4, 7.0], [81.1, 7.2], [80.9, 7.8], [81.0, 8.2], [80.8, 8.6]]]
       }
     },
     {
       "type": "Feature",
-      "properties": { "name": "Eastern", "code": "EP", "capital": "Trincomalee" },
+      "properties": { "name": "Central", "code": "CP" },
       "geometry": {
         "type": "Polygon",
-        "coordinates": [[[80.95, 8.85], [81.88, 8.85], [81.88, 7.0], [80.95, 7.0], [80.95, 8.85]]]
+        "coordinates": [[[80.1, 7.8], [80.5, 7.6], [80.9, 7.8], [81.1, 7.2], [80.9, 6.9], [80.5, 6.8], [80.2, 7.0], [80.0, 7.4], [80.1, 7.8]]]
       }
     },
     {
       "type": "Feature",
-      "properties": { "name": "North Western", "code": "NW", "capital": "Kurunegala" },
+      "properties": { "name": "Western", "code": "WP" },
       "geometry": {
         "type": "Polygon",
-        "coordinates": [[[79.7, 8.35], [80.45, 8.35], [80.45, 7.21], [79.7, 7.21], [79.7, 8.35]]]
+        "coordinates": [[[79.8, 7.2], [80.0, 7.4], [80.2, 7.0], [80.1, 6.7], [79.9, 6.6], [79.7, 6.8], [79.8, 7.2]]]
       }
     },
     {
       "type": "Feature",
-      "properties": { "name": "North Central", "code": "NC", "capital": "Anuradhapura" },
+      "properties": { "name": "Sabaragamuwa", "code": "SG" },
       "geometry": {
         "type": "Polygon",
-        "coordinates": [[[80.0, 8.85], [80.95, 8.85], [80.95, 7.65], [80.0, 7.65], [80.0, 8.85]]]
+        "coordinates": [[[80.2, 7.0], [80.5, 6.8], [80.6, 6.4], [80.3, 6.2], [80.0, 6.4], [79.9, 6.6], [80.1, 6.7], [80.2, 7.0]]]
       }
     },
     {
       "type": "Feature",
-      "properties": { "name": "Uva", "code": "UV", "capital": "Badulla" },
+      "properties": { "name": "Uva", "code": "UV" },
       "geometry": {
         "type": "Polygon",
-        "coordinates": [[[80.85, 7.35], [81.45, 7.35], [81.45, 6.55], [80.85, 6.55], [80.85, 7.35]]]
+        "coordinates": [[[80.9, 6.9], [81.1, 7.2], [81.4, 7.0], [81.3, 6.5], [81.0, 6.3], [80.7, 6.4], [80.6, 6.4], [80.5, 6.8], [80.9, 6.9]]]
       }
     },
     {
       "type": "Feature",
-      "properties": { "name": "Sabaragamuwa", "code": "SG", "capital": "Ratnapura" },
+      "properties": { "name": "Southern", "code": "SP" },
       "geometry": {
         "type": "Polygon",
-        "coordinates": [[[80.18, 7.0], [80.85, 7.0], [80.85, 6.35], [80.18, 6.35], [80.18, 7.0]]]
+        "coordinates": [[[80.0, 6.4], [80.3, 6.2], [80.6, 6.4], [80.7, 6.4], [81.0, 6.3], [81.2, 6.0], [80.8, 5.9], [80.3, 5.9], [79.9, 6.1], [80.0, 6.4]]]
       }
     }
   ]
