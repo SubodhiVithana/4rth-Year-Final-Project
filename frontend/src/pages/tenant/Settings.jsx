@@ -45,8 +45,12 @@ export default function Settings() {
   const handleSaveProfile = async () => {
     setSaving(true);
     try {
-      await axios.put(`${API}/user/profile?name=${encodeURIComponent(name)}`);
-      toast.success('Profile updated!');
+      const params = new URLSearchParams();
+      if (name) params.append('name', name);
+      if (language) params.append('language', language);
+      
+      await axios.put(`${API}/user/profile?${params.toString()}`);
+      toast.success('Profile updated successfully!');
     } catch (error) {
       toast.error('Failed to update profile');
     } finally {

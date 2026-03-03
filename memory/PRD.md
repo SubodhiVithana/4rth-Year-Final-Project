@@ -3,9 +3,22 @@
 ## Overview
 B2B Intellica is a Federated Business Intelligence (BI) platform for Sri Lankan manufacturers with ML-powered analytics, privacy-preserving features, experiment tracking, and comprehensive reporting.
 
-## Version: 2.2.0 - Production Ready (Common Hub Complete)
+## Version: 2.3.0 - Bug Fixes & Performance Improvements
 
-## Latest Updates (Feb 27, 2026)
+## Latest Updates (Mar 3, 2026)
+- **Bug Fixes**:
+  - Fixed Settings page "Save Changes" to properly update name and language
+  - Fixed A/B Testing error handling with better error messages
+  - Fixed Reports download (PDF, CSV, Excel) with proper try-catch
+  - Fixed Combo Engine MongoDB quota error handling
+  - Fixed Overview monthly_sales field name mismatch
+- **Performance Improvements**:
+  - Limited Combo Engine transactions to 5000 to prevent memory overflow
+  - Limited Reports download to 5000 records
+  - Improved batch size for data upload (5000 records)
+- **Common Hub**: All 5 sections working with New Post and Express Interest buttons
+
+## Previous Updates (Feb 27, 2026)
 - **Common Hub (NEW)**: Full 5-section implementation of the Common Collaboration Dashboard
   - Section A: Industry Benchmarks (percentile rankings, market share, trend indicators, regional comparison charts)
   - Section B: Cross-Industry Insights (performance distribution, key insights, best practices, opportunities)
