@@ -1457,7 +1457,7 @@ async def get_tenant_overview(tenant_id: str, user: dict = Depends(get_current_u
             if facet_result.get("top_brand"):
                 brand_data = facet_result["top_brand"]
                 top_product = brand_data[0]["_id"] if brand_data else "N/A"
-                brand_sales = [{"brand": d["_id"], "sales": d["sales"]} for d in brand_data]
+                brand_sales = [{"category": d["_id"], "sales": d["sales"]} for d in brand_data]
             
             # Extract monthly sales
             if facet_result.get("monthly"):
@@ -1485,27 +1485,11 @@ async def get_tenant_overview(tenant_id: str, user: dict = Depends(get_current_u
         "monthly_trend": monthly_sales,
         "regional_sales": regional_sales,
         "brand_sales": brand_sales,
+        "category_sales": brand_sales,  # Alias for frontend compatibility
         "chart_data": {
             "regions": [r["region"] for r in regional_sales],
             "values": [r["sales"] for r in regional_sales]
         }
-    }
-    
-    # Get category/brand sales
-    category_pipeline = [
-        {"$match": {"tenant_id": tenant_id}},
-        {"$group": {"_id": "$Brand", "sales": {"$sum": "$Net_Sales_Qty"}}},
-        {"$sort": {"sales": -1}},
-        {"$limit": 10}
-    ]
-    category_data = await db.sales_data.aggregate(category_pipeline).to_list(10)
-    category_sales = [{"category": d["_id"], "sales": d["sales"]} for d in category_data]
-    
-    return {
-        "kpis": kpis,
-        "monthly_sales": monthly_sales,
-        "regional_sales": regional_sales,
-        "category_sales": category_sales
     }
 
 @api_router.get("/tenant/{tenant_id}/sales/details")
