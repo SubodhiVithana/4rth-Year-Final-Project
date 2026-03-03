@@ -49,7 +49,7 @@ Database Collections:
 # ==============================================================================
 # IMPORTS - Core Python Libraries
 # ==============================================================================
-from fastapi import FastAPI, APIRouter, HTTPException, Depends, UploadFile, File, Query, BackgroundTasks, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, APIRouter, HTTPException, Depends, UploadFile, File, Query, BackgroundTasks, WebSocket, WebSocketDisconnect, Response
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
@@ -811,8 +811,13 @@ class LookupRegNoResponse(BaseModel):
     company_name: str
 
 @api_router.post("/auth/lookup-regno", response_model=LookupRegNoResponse)
-async def lookup_registration_number(data: LookupRegNoRequest):
+async def lookup_registration_number(data: LookupRegNoRequest, response: Response):
     """Look up registration number by email"""
+    # Prevent caching
+    response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+    response.headers["Pragma"] = "no-cache"
+    response.headers["Expires"] = "0"
+    
     user = await db.users.find_one({"email": data.email}, {"_id": 0})
     if not user:
         raise HTTPException(status_code=404, detail="Email not found in our records")

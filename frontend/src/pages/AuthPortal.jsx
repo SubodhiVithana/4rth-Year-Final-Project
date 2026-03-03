@@ -71,7 +71,10 @@ export default function AuthPortal() {
     setLoginRegNoFound(false);
 
     try {
-      const response = await axios.post(`${API}/auth/lookup-regno`, { email: loginEmail });
+      // Add cache-busting timestamp to prevent cached responses
+      const response = await axios.post(`${API}/auth/lookup-regno?_t=${Date.now()}`, { email: loginEmail }, {
+        headers: { 'Cache-Control': 'no-cache', 'Pragma': 'no-cache' }
+      });
       setLoginRegNo(response.data.registration_no);
       setLoginRegNoFound(true);
       toast.success('Registration number found!');
@@ -92,9 +95,11 @@ export default function AuthPortal() {
 
     setLoginLoading(true);
     try {
-      const response = await axios.post(`${API}/auth/challenge`, {
+      const response = await axios.post(`${API}/auth/challenge?_t=${Date.now()}`, {
         email: loginEmail,
         registration_no: loginRegNo
+      }, {
+        headers: { 'Cache-Control': 'no-cache', 'Pragma': 'no-cache' }
       });
       setChallenge(response.data.challenge);
       setShowKeyDialog(true);
