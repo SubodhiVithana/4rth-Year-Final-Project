@@ -15,10 +15,10 @@ import { useI18n } from '../../lib/i18n';
 
 const API = `${import.meta.env.VITE_BACKEND_URL}/api`;
 
-// Increased chunk size: 100MB for maximum upload speed
-const CHUNK_SIZE = 100 * 1024 * 1024;
-// Number of parallel chunk uploads - maximum for speed
-const PARALLEL_UPLOADS = 10;
+// Chunk size: 10MB for better reliability on various networks
+const CHUNK_SIZE = 10 * 1024 * 1024;
+// Number of parallel chunk uploads - balanced for speed and reliability
+const PARALLEL_UPLOADS = 5;
 
 export default function DataUpload() {
   const { tenantId } = useParams();
@@ -132,8 +132,8 @@ export default function DataUpload() {
       const uploadId = initResponse.data.upload_id;
       setUploadStatus(`Upload session created. Starting parallel upload...`);
 
-      // Step 2: Upload chunks in parallel batches
-      const uploadChunk = async (chunkIndex) => {
+      // Step 2: Upload chunks in parallel batches with retry logic
+      const uploadChunk = async (chunkIndex, retries = 3) => {
         const start = chunkIndex * CHUNK_SIZE;
         const end = Math.min(start + CHUNK_SIZE, file.size);
         const chunk = file.slice(start, end);
@@ -142,25 +142,40 @@ export default function DataUpload() {
         const formData = new FormData();
         formData.append('file', chunk, `chunk_${chunkIndex}`);
         
-        await axios.post(
-          `${API}/tenant/${tenantId}/upload/chunk/${uploadId}/${chunkIndex}`,
-          formData,
-          { headers: { 'Content-Type': 'multipart/form-data' } }
-        );
-        
-        // Update progress
-        bytesUploaded.current += chunkSize;
-        const elapsed = (Date.now() - uploadStartTime.current) / 1000;
-        const speed = bytesUploaded.current / elapsed / (1024 * 1024); // MB/s
-        setUploadSpeed(speed);
-        
-        setChunksUploaded(prev => {
-          const newCount = prev + 1;
-          const progress = Math.round((newCount / chunks) * 90);
-          setUploadProgress(progress);
-          setUploadStatus(`Uploading chunk ${newCount}/${chunks} (${speed.toFixed(1)} MB/s)`);
-          return newCount;
-        });
+        for (let attempt = 1; attempt <= retries; attempt++) {
+          try {
+            await axios.post(
+              `${API}/tenant/${tenantId}/upload/chunk/${uploadId}/${chunkIndex}`,
+              formData,
+              { 
+                headers: { 'Content-Type': 'multipart/form-data' },
+                timeout: 120000 // 2 minute timeout per chunk
+              }
+            );
+            
+            // Update progress
+            bytesUploaded.current += chunkSize;
+            const elapsed = (Date.now() - uploadStartTime.current) / 1000;
+            const speed = bytesUploaded.current / elapsed / (1024 * 1024); // MB/s
+            setUploadSpeed(speed);
+            
+            setChunksUploaded(prev => {
+              const newCount = prev + 1;
+              const progress = Math.round((newCount / chunks) * 90);
+              setUploadProgress(progress);
+              setUploadStatus(`Uploading chunk ${newCount}/${chunks} (${speed.toFixed(1)} MB/s)`);
+              return newCount;
+            });
+            return; // Success, exit the retry loop
+          } catch (error) {
+            if (attempt === retries) {
+              throw new Error(`Chunk ${chunkIndex} failed after ${retries} attempts: ${error.message}`);
+            }
+            // Wait before retry (exponential backoff)
+            await new Promise(resolve => setTimeout(resolve, 1000 * attempt));
+            setUploadStatus(`Retrying chunk ${chunkIndex + 1}/${chunks} (attempt ${attempt + 1}/${retries})...`);
+          }
+        }
       };
 
       // Process chunks in parallel batches
@@ -230,8 +245,8 @@ export default function DataUpload() {
 
   const estimateUploadTime = () => {
     if (!file || !isChunkedUpload) return null;
-    // Estimate based on 5 MB/s average speed with parallel uploads
-    const estimatedSpeed = 5 * PARALLEL_UPLOADS; // ~15 MB/s with 3 parallel
+    // Estimate based on 3 MB/s average speed with parallel uploads
+    const estimatedSpeed = 3 * PARALLEL_UPLOADS; // ~15 MB/s with 5 parallel
     const seconds = file.size / (1024 * 1024) / estimatedSpeed;
     if (seconds < 60) return `~${Math.ceil(seconds)}s`;
     return `~${Math.ceil(seconds / 60)}m`;
