@@ -15,10 +15,8 @@ import { useI18n } from '../../lib/i18n';
 
 const API = `${import.meta.env.VITE_BACKEND_URL}/api`;
 
-// Chunk size: 10MB for better reliability on various networks
-const CHUNK_SIZE = 10 * 1024 * 1024;
-// Number of parallel chunk uploads - balanced for speed and reliability
-const PARALLEL_UPLOADS = 5;
+// Chunk size: 5MB for maximum reliability
+const CHUNK_SIZE = 5 * 1024 * 1024;
 
 export default function DataUpload() {
   const { tenantId } = useParams();
@@ -37,6 +35,7 @@ export default function DataUpload() {
   const [totalChunks, setTotalChunks] = useState(0);
   const uploadStartTime = useRef(null);
   const bytesUploaded = useRef(0);
+  const abortController = useRef(null);
 
   // Expected columns based on user's dataset
   const expectedColumns = [
@@ -75,139 +74,15 @@ export default function DataUpload() {
       return;
     }
 
-    // Use chunked upload for files > 50MB
-    const useChunked = file.size > 50 * 1024 * 1024;
+    // Use chunked upload for files > 20MB
+    const useChunked = file.size > 20 * 1024 * 1024;
     setIsChunkedUpload(useChunked);
-
     setFile(file);
     setUploadResult(null);
+    setQualityData(null);
+    setUploadProgress(0);
     setUploadStatus('');
-    setUploadSpeed(0);
-    toast.success(`File selected: ${file.name} ${useChunked ? '(will use fast chunked upload)' : ''}`);
-  };
-
-  // Standard upload for smaller files
-  const handleStandardUpload = async () => {
-    const formData = new FormData();
-    formData.append('file', file);
-
-    try {
-      const response = await axios.post(
-        `${API}/tenant/${tenantId}/upload`,
-        formData,
-        {
-          headers: { 'Content-Type': 'multipart/form-data' },
-          onUploadProgress: (progressEvent) => {
-            const progress = Math.round((progressEvent.loaded * 100) / progressEvent.total);
-            setUploadProgress(progress);
-          }
-        }
-      );
-
-      setUploadResult(response.data);
-      setQualityData(response.data);
-      toast.success(`Successfully uploaded ${response.data.total_records.toLocaleString()} records!`);
-    } catch (error) {
-      toast.error(error.response?.data?.detail || 'Upload failed');
-    }
-  };
-
-  // Fast parallel chunked upload for large files
-  const handleChunkedUpload = async () => {
-    const chunks = Math.ceil(file.size / CHUNK_SIZE);
-    setTotalChunks(chunks);
-    setChunksUploaded(0);
-    bytesUploaded.current = 0;
-    uploadStartTime.current = Date.now();
-    
-    try {
-      // Step 1: Initialize upload session
-      setUploadStatus('Initializing fast upload...');
-      const initResponse = await axios.post(`${API}/tenant/${tenantId}/upload/init`, {
-        filename: file.name,
-        total_chunks: chunks,
-        total_size: file.size
-      });
-      
-      const uploadId = initResponse.data.upload_id;
-      setUploadStatus(`Upload session created. Starting parallel upload...`);
-
-      // Step 2: Upload chunks in parallel batches with retry logic
-      const uploadChunk = async (chunkIndex, retries = 3) => {
-        const start = chunkIndex * CHUNK_SIZE;
-        const end = Math.min(start + CHUNK_SIZE, file.size);
-        const chunk = file.slice(start, end);
-        const chunkSize = end - start;
-        
-        const formData = new FormData();
-        formData.append('file', chunk, `chunk_${chunkIndex}`);
-        
-        for (let attempt = 1; attempt <= retries; attempt++) {
-          try {
-            await axios.post(
-              `${API}/tenant/${tenantId}/upload/chunk/${uploadId}/${chunkIndex}`,
-              formData,
-              { 
-                headers: { 'Content-Type': 'multipart/form-data' },
-                timeout: 120000 // 2 minute timeout per chunk
-              }
-            );
-            
-            // Update progress
-            bytesUploaded.current += chunkSize;
-            const elapsed = (Date.now() - uploadStartTime.current) / 1000;
-            const speed = bytesUploaded.current / elapsed / (1024 * 1024); // MB/s
-            setUploadSpeed(speed);
-            
-            setChunksUploaded(prev => {
-              const newCount = prev + 1;
-              const progress = Math.round((newCount / chunks) * 90);
-              setUploadProgress(progress);
-              setUploadStatus(`Uploading chunk ${newCount}/${chunks} (${speed.toFixed(1)} MB/s)`);
-              return newCount;
-            });
-            return; // Success, exit the retry loop
-          } catch (error) {
-            if (attempt === retries) {
-              throw new Error(`Chunk ${chunkIndex} failed after ${retries} attempts: ${error.message}`);
-            }
-            // Wait before retry (exponential backoff)
-            await new Promise(resolve => setTimeout(resolve, 1000 * attempt));
-            setUploadStatus(`Retrying chunk ${chunkIndex + 1}/${chunks} (attempt ${attempt + 1}/${retries})...`);
-          }
-        }
-      };
-
-      // Process chunks in parallel batches
-      for (let i = 0; i < chunks; i += PARALLEL_UPLOADS) {
-        const batch = [];
-        for (let j = 0; j < PARALLEL_UPLOADS && i + j < chunks; j++) {
-          batch.push(uploadChunk(i + j));
-        }
-        await Promise.all(batch);
-      }
-
-      // Step 3: Complete upload and process file
-      setUploadStatus('Processing file...');
-      setUploadProgress(95);
-      
-      const completeResponse = await axios.post(`${API}/tenant/${tenantId}/upload/complete`, {
-        upload_id: uploadId,
-        filename: file.name
-      });
-
-      setUploadProgress(100);
-      setUploadResult(completeResponse.data);
-      setQualityData(completeResponse.data);
-      
-      const totalTime = ((Date.now() - uploadStartTime.current) / 1000).toFixed(1);
-      setUploadStatus(`Upload complete! (${totalTime}s)`);
-      toast.success(`Successfully uploaded ${completeResponse.data.total_records.toLocaleString()} records in ${totalTime}s!`);
-      
-    } catch (error) {
-      setUploadStatus('Upload failed');
-      toast.error(error.response?.data?.detail || 'Chunked upload failed');
-    }
+    toast.success(`File selected: ${file.name} ${useChunked ? '(will use chunked upload)' : ''}`);
   };
 
   const handleUpload = async () => {
@@ -218,14 +93,174 @@ export default function DataUpload() {
 
     setUploading(true);
     setUploadProgress(0);
+    setUploadResult(null);
+    abortController.current = new AbortController();
 
-    if (isChunkedUpload) {
-      await handleChunkedUpload();
-    } else {
-      await handleStandardUpload();
+    try {
+      if (isChunkedUpload) {
+        await handleChunkedUpload();
+      } else {
+        await handleSimpleUpload();
+      }
+    } catch (error) {
+      if (error.name === 'AbortError' || error.message?.includes('aborted')) {
+        toast.error('Upload cancelled');
+      } else {
+        console.error('Upload error:', error);
+        toast.error(error.response?.data?.detail || error.message || 'Upload failed');
+      }
+      setUploadProgress(0);
+      setUploadStatus('');
+    } finally {
+      setUploading(false);
+      abortController.current = null;
     }
+  };
 
-    setUploading(false);
+  // Sequential chunked upload for maximum reliability
+  const handleChunkedUpload = async () => {
+    const chunks = Math.ceil(file.size / CHUNK_SIZE);
+    setTotalChunks(chunks);
+    setChunksUploaded(0);
+    bytesUploaded.current = 0;
+    uploadStartTime.current = Date.now();
+    
+    try {
+      // Step 1: Initialize upload session
+      setUploadStatus('Initializing upload session...');
+      setUploadProgress(2);
+      
+      const initResponse = await axios.post(
+        `${API}/tenant/${tenantId}/upload/init`,
+        {
+          filename: file.name,
+          total_chunks: chunks,
+          total_size: file.size
+        },
+        { timeout: 30000 }
+      );
+      
+      const uploadId = initResponse.data.upload_id;
+      setUploadStatus(`Starting upload (${chunks} chunks)...`);
+      setUploadProgress(5);
+
+      // Step 2: Upload chunks ONE BY ONE (most reliable)
+      for (let chunkIndex = 0; chunkIndex < chunks; chunkIndex++) {
+        // Check if cancelled
+        if (abortController.current?.signal.aborted) {
+          throw new Error('Upload aborted');
+        }
+        
+        const start = chunkIndex * CHUNK_SIZE;
+        const end = Math.min(start + CHUNK_SIZE, file.size);
+        const chunk = file.slice(start, end);
+        const chunkSize = end - start;
+        
+        // Retry logic for each chunk
+        let success = false;
+        let lastError = null;
+        
+        for (let attempt = 1; attempt <= 3 && !success; attempt++) {
+          try {
+            const formData = new FormData();
+            formData.append('file', chunk, `chunk_${chunkIndex}`);
+            
+            await axios.post(
+              `${API}/tenant/${tenantId}/upload/chunk/${uploadId}/${chunkIndex}`,
+              formData,
+              { 
+                headers: { 'Content-Type': 'multipart/form-data' },
+                timeout: 180000, // 3 minute timeout per chunk
+                signal: abortController.current?.signal
+              }
+            );
+            
+            success = true;
+            
+            // Update progress
+            bytesUploaded.current += chunkSize;
+            const elapsed = (Date.now() - uploadStartTime.current) / 1000;
+            const speed = elapsed > 0 ? bytesUploaded.current / elapsed / (1024 * 1024) : 0;
+            setUploadSpeed(speed);
+            
+            const newCount = chunkIndex + 1;
+            setChunksUploaded(newCount);
+            const progress = 5 + Math.round((newCount / chunks) * 85);
+            setUploadProgress(progress);
+            setUploadStatus(`Uploaded ${newCount}/${chunks} chunks (${speed.toFixed(1)} MB/s)`);
+            
+          } catch (error) {
+            lastError = error;
+            if (attempt < 3) {
+              setUploadStatus(`Retrying chunk ${chunkIndex + 1}/${chunks} (attempt ${attempt + 1}/3)...`);
+              await new Promise(resolve => setTimeout(resolve, 2000 * attempt));
+            }
+          }
+        }
+        
+        if (!success) {
+          throw lastError || new Error(`Failed to upload chunk ${chunkIndex + 1}`);
+        }
+      }
+
+      // Step 3: Complete upload and process file
+      setUploadStatus('Processing file... (this may take a while for large files)');
+      setUploadProgress(92);
+      
+      const completeResponse = await axios.post(
+        `${API}/tenant/${tenantId}/upload/complete`,
+        {
+          upload_id: uploadId,
+          filename: file.name
+        },
+        { timeout: 600000 } // 10 minute timeout for processing
+      );
+
+      setUploadProgress(100);
+      setUploadResult(completeResponse.data);
+      setUploadStatus('Upload complete!');
+      toast.success(`Successfully uploaded ${completeResponse.data.records_processed?.toLocaleString() || 'all'} records!`);
+      
+      // Auto-refresh quality data
+      fetchQualityData();
+      
+    } catch (error) {
+      throw error;
+    }
+  };
+
+  // Simple upload for smaller files
+  const handleSimpleUpload = async () => {
+    setUploadStatus('Uploading file...');
+    
+    const formData = new FormData();
+    formData.append('file', file);
+
+    const response = await axios.post(
+      `${API}/tenant/${tenantId}/upload`,
+      formData,
+      {
+        headers: { 'Content-Type': 'multipart/form-data' },
+        timeout: 300000, // 5 minute timeout
+        onUploadProgress: (progressEvent) => {
+          const progress = Math.round((progressEvent.loaded / progressEvent.total) * 90);
+          setUploadProgress(progress);
+          setUploadStatus(`Uploading: ${Math.round(progressEvent.loaded / 1024 / 1024)}MB / ${Math.round(progressEvent.total / 1024 / 1024)}MB`);
+        }
+      }
+    );
+
+    setUploadProgress(100);
+    setUploadResult(response.data);
+    setUploadStatus('Upload complete!');
+    toast.success(`Successfully uploaded ${response.data.records_processed?.toLocaleString() || 'all'} records!`);
+    fetchQualityData();
+  };
+
+  const cancelUpload = () => {
+    if (abortController.current) {
+      abortController.current.abort();
+    }
   };
 
   const fetchQualityData = async () => {
@@ -233,41 +268,67 @@ export default function DataUpload() {
       const response = await axios.get(`${API}/tenant/${tenantId}/data-quality`);
       setQualityData(response.data);
     } catch (error) {
-      console.error('Failed to fetch quality data');
+      console.error('Failed to fetch quality data:', error);
+    }
+  };
+
+  const handleDeleteData = async () => {
+    if (!confirm('Are you sure you want to delete all uploaded data? This cannot be undone.')) {
+      return;
+    }
+
+    try {
+      await axios.delete(`${API}/tenant/${tenantId}/data`);
+      setUploadResult(null);
+      setQualityData(null);
+      setFile(null);
+      toast.success('All data deleted successfully');
+    } catch (error) {
+      toast.error('Failed to delete data');
     }
   };
 
   const formatFileSize = (bytes) => {
-    if (bytes < 1024) return `${bytes} B`;
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+    if (bytes < 1024 * 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+    return (bytes / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
   };
 
-  const estimateUploadTime = () => {
-    if (!file || !isChunkedUpload) return null;
-    // Estimate based on 3 MB/s average speed with parallel uploads
-    const estimatedSpeed = 3 * PARALLEL_UPLOADS; // ~15 MB/s with 5 parallel
+  const getEstimatedTime = () => {
+    if (!file) return '';
+    // Estimate based on 2 MB/s average speed
+    const estimatedSpeed = 2;
     const seconds = file.size / (1024 * 1024) / estimatedSpeed;
     if (seconds < 60) return `~${Math.ceil(seconds)}s`;
-    return `~${Math.ceil(seconds / 60)}m`;
+    if (seconds < 3600) return `~${Math.ceil(seconds / 60)}m`;
+    return `~${(seconds / 3600).toFixed(1)}h`;
   };
 
   return (
     <div className="space-y-6" data-testid="data-upload-page">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold text-white">{t('dataUpload')}</h1>
-          <p className="text-slate-400 mt-1">Upload your sales data to get started</p>
+          <h1 className="text-3xl font-bold text-white">Data Upload</h1>
+          <p className="text-slate-400 mt-1">Upload and manage your sales data</p>
         </div>
-        <Button variant="outline" onClick={fetchQualityData} className="border-slate-700 text-white">
-          <RefreshCw className="w-4 h-4 mr-2" />Refresh Quality
-        </Button>
+        {qualityData && (
+          <Button 
+            variant="outline" 
+            className="border-red-500/50 text-red-400 hover:bg-red-500/10"
+            onClick={handleDeleteData}
+            data-testid="delete-data-btn"
+          >
+            <Trash2 className="w-4 h-4 mr-2" />
+            Delete All Data
+          </Button>
+        )}
       </div>
 
       <Tabs defaultValue="upload" className="space-y-6">
         <TabsList className="bg-slate-900 border border-slate-800">
           <TabsTrigger value="upload" className="data-[state=active]:bg-cyan-600">
-            <Upload className="w-4 h-4 mr-2" />Upload File
+            <Upload className="w-4 h-4 mr-2" />Upload
           </TabsTrigger>
           <TabsTrigger value="quality" className="data-[state=active]:bg-cyan-600">
             <Database className="w-4 h-4 mr-2" />Data Quality
@@ -275,122 +336,127 @@ export default function DataUpload() {
         </TabsList>
 
         <TabsContent value="upload" className="space-y-6">
-          {/* Upload Section */}
+          {/* Upload Zone */}
           <Card className="bg-slate-900 border-slate-800">
-            <CardHeader>
-              <CardTitle className="text-white flex items-center gap-2">
-                <Upload className="w-5 h-5 text-cyan-400" />
-                Upload File
-              </CardTitle>
-              <CardDescription>Drag & drop or click to select (supports large files up to 500MB)</CardDescription>
-            </CardHeader>
-            <CardContent>
-              {/* Drop Zone */}
+            <CardContent className="p-8">
               <div
+                className={`border-2 border-dashed rounded-xl p-12 text-center transition-all cursor-pointer
+                  ${dragOver ? 'border-cyan-500 bg-cyan-500/10' : 'border-slate-700 hover:border-slate-600'}
+                  ${uploading ? 'pointer-events-none opacity-50' : ''}`}
                 onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
                 onDragLeave={() => setDragOver(false)}
                 onDrop={handleDrop}
-                className={`border-2 border-dashed rounded-xl p-12 text-center transition-colors ${
-                  dragOver ? 'border-cyan-500 bg-cyan-500/10' : 'border-slate-700 hover:border-slate-600'
-                }`}
+                onClick={() => !uploading && document.getElementById('file-input').click()}
+                data-testid="upload-dropzone"
               >
                 <input
+                  id="file-input"
                   type="file"
                   accept=".csv,.xlsx,.xls"
                   onChange={handleFileSelect}
                   className="hidden"
-                  id="file-input"
+                  disabled={uploading}
                 />
-                <label htmlFor="file-input" className="cursor-pointer">
-                  <Upload className="w-12 h-12 text-slate-500 mx-auto mb-4" />
-                  <p className="text-white font-medium">Click or drag file to upload</p>
-                  <p className="text-slate-500 text-sm mt-1">CSV or Excel • Max 500MB</p>
-                  <p className="text-slate-500 text-sm">Large files (50MB+) use chunked upload automatically</p>
-                </label>
+                <Upload className="w-12 h-12 mx-auto text-slate-500 mb-4" />
+                <p className="text-white text-lg mb-2">Click or drag file to upload</p>
+                <p className="text-slate-500 text-sm">CSV or Excel • Max 500MB</p>
+                <p className="text-slate-500 text-sm">Large files (20MB+) use chunked upload automatically</p>
               </div>
 
-              {/* File Info */}
+              {/* Selected File Info */}
               {file && (
-                <div className="mt-4 p-4 bg-slate-800 rounded-lg">
-                  <div className="flex items-center justify-between">
+                <div className="mt-6 space-y-4">
+                  <div className="flex items-center justify-between p-4 bg-slate-800 rounded-lg">
                     <div className="flex items-center gap-3">
-                      <FileSpreadsheet className="w-10 h-10 text-cyan-400" />
+                      <FileSpreadsheet className="w-8 h-8 text-cyan-500" />
                       <div>
                         <p className="text-white font-medium">{file.name}</p>
                         <p className="text-slate-400 text-sm">{formatFileSize(file.size)}</p>
                       </div>
                     </div>
-                    <Button
-                      variant="ghost"
-                      onClick={() => { setFile(null); setUploadResult(null); setUploadProgress(0); }}
-                      className="text-slate-400 hover:text-white"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </Button>
+                    {!uploading && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={(e) => { e.stopPropagation(); setFile(null); }}
+                        className="text-slate-400 hover:text-white"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </Button>
+                    )}
                   </div>
-                  
+
+                  {/* Upload Mode Indicator */}
                   {isChunkedUpload && (
-                    <Alert className="mt-3 bg-cyan-950/30 border-cyan-500/30">
-                      <Zap className="h-4 w-4 text-cyan-500" />
-                      <AlertDescription className="text-cyan-300">
-                        <strong>Fast upload enabled</strong> - Using parallel chunked upload for reliability and speed.
-                        {estimateUploadTime() && (
-                          <span className="ml-2 text-cyan-400">
-                            <Clock className="w-3 h-3 inline mr-1" />
-                            Estimated time: {estimateUploadTime()}
-                          </span>
+                    <div className="flex items-center gap-2 p-3 bg-cyan-500/10 border border-cyan-500/30 rounded-lg">
+                      <Zap className="w-5 h-5 text-cyan-500" />
+                      <span className="text-cyan-400 text-sm">
+                        <strong>Chunked upload enabled</strong> - Reliable upload for large files.
+                        <Clock className="w-4 h-4 inline ml-2" /> Estimated time: {getEstimatedTime()}
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Upload Progress */}
+                  {uploading && (
+                    <div className="space-y-3">
+                      <div className="flex justify-between text-sm">
+                        <span className="text-slate-400">{uploadStatus}</span>
+                        <span className="text-cyan-400">{uploadProgress}%</span>
+                      </div>
+                      <Progress value={uploadProgress} className="h-3" />
+                      <div className="flex items-center justify-between">
+                        <p className="text-amber-400 text-sm flex items-center gap-2">
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                          Chunked upload in progress - do not close this page
+                        </p>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={cancelUpload}
+                          className="text-red-400 border-red-500/50 hover:bg-red-500/10"
+                        >
+                          Cancel
+                        </Button>
+                      </div>
+                      {isChunkedUpload && totalChunks > 0 && (
+                        <div className="p-3 bg-slate-800 rounded-lg">
+                          <div className="flex items-center gap-2 text-slate-300 text-sm">
+                            <Loader2 className="w-4 h-4 animate-spin text-cyan-500" />
+                            <span>Chunk {chunksUploaded}/{totalChunks} • Speed: {uploadSpeed.toFixed(1)} MB/s</span>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Upload Button */}
+                  {!uploading && !uploadResult && (
+                    <Button
+                      onClick={handleUpload}
+                      className="w-full bg-cyan-600 hover:bg-cyan-500 py-6 text-lg"
+                      data-testid="upload-btn"
+                    >
+                      <Upload className="w-5 h-5 mr-2" />
+                      Upload Dataset
+                    </Button>
+                  )}
+
+                  {/* Upload Result */}
+                  {uploadResult && (
+                    <Alert className="bg-emerald-500/10 border-emerald-500/30">
+                      <CheckCircle className="h-5 w-5 text-emerald-500" />
+                      <AlertDescription className="text-emerald-300">
+                        <strong>Upload successful!</strong>
+                        <br />
+                        Processed {uploadResult.records_processed?.toLocaleString() || 'all'} records
+                        {uploadResult.duplicates_skipped > 0 && (
+                          <span className="text-amber-400"> ({uploadResult.duplicates_skipped} duplicates skipped)</span>
                         )}
                       </AlertDescription>
                     </Alert>
                   )}
                 </div>
-              )}
-
-              {/* Upload Progress */}
-              {uploading && (
-                <div className="mt-4 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-slate-400 text-sm">{uploadStatus}</span>
-                    <span className="text-cyan-400 font-mono">{uploadProgress}%</span>
-                  </div>
-                  <Progress value={uploadProgress} className="h-3" />
-                  {isChunkedUpload && uploadSpeed > 0 && (
-                    <div className="flex items-center justify-between text-xs text-slate-500">
-                      <span>Chunks: {chunksUploaded}/{totalChunks}</span>
-                      <span className="text-cyan-400 font-mono">{uploadSpeed.toFixed(1)} MB/s</span>
-                    </div>
-                  )}
-                  <p className="text-amber-400 text-sm">
-                    <AlertCircle className="w-4 h-4 inline mr-1" />
-                    Chunked upload in progress - do not close this page
-                  </p>
-                </div>
-              )}
-
-              {/* Upload Button */}
-              <Button
-                onClick={handleUpload}
-                disabled={!file || uploading}
-                className="w-full mt-4 bg-cyan-600 hover:bg-cyan-500 font-semibold py-5"
-              >
-                {uploading ? (
-                  <><Loader2 className="mr-2 h-4 w-4 animate-spin" />{uploadStatus || 'Uploading...'}</>
-                ) : (
-                  <><Upload className="mr-2 h-4 w-4" />Upload Data</>
-                )}
-              </Button>
-
-              {/* Upload Result */}
-              {uploadResult && (
-                <Alert className="mt-4 bg-emerald-950/30 border-emerald-500/30">
-                  <CheckCircle className="h-4 w-4 text-emerald-500" />
-                  <AlertDescription className="text-emerald-300">
-                    Successfully uploaded {uploadResult.total_records?.toLocaleString()} records!
-                    {uploadResult.quality_score && (
-                      <span className="ml-2">Quality Score: {(uploadResult.quality_score * 100).toFixed(0)}%</span>
-                    )}
-                  </AlertDescription>
-                </Alert>
               )}
             </CardContent>
           </Card>
@@ -398,82 +464,108 @@ export default function DataUpload() {
           {/* Expected Format */}
           <Card className="bg-slate-900 border-slate-800">
             <CardHeader>
-              <CardTitle className="text-white">Expected Data Format</CardTitle>
+              <CardTitle className="text-white flex items-center gap-2">
+                <Layers className="w-5 h-5 text-cyan-500" />
+                Expected Data Format
+              </CardTitle>
               <CardDescription>Your file should have these columns</CardDescription>
             </CardHeader>
             <CardContent>
               <div className="flex flex-wrap gap-2">
-                {expectedColumns.map(col => (
-                  <span key={col} className="px-3 py-1 bg-slate-800 text-slate-300 rounded-full text-sm">
+                {expectedColumns.map((col, i) => (
+                  <span 
+                    key={i}
+                    className="px-3 py-1 bg-slate-800 text-slate-300 rounded-full text-sm"
+                  >
                     {col}
                   </span>
                 ))}
               </div>
+              <p className="text-slate-500 text-sm mt-4">
+                Additional columns will be preserved but may not be used in analytics.
+              </p>
             </CardContent>
           </Card>
         </TabsContent>
 
-        <TabsContent value="quality">
-          {qualityData ? (
-            <div className="grid md:grid-cols-2 gap-6">
-              <Card className="bg-slate-900 border-slate-800">
-                <CardHeader>
-                  <CardTitle className="text-white">Data Overview</CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="flex justify-between p-3 bg-slate-800 rounded-lg">
-                    <span className="text-slate-400">Total Records</span>
-                    <span className="text-white font-bold">{qualityData.total_records?.toLocaleString()}</span>
+        <TabsContent value="quality" className="space-y-6">
+          <Card className="bg-slate-900 border-slate-800">
+            <CardHeader className="flex flex-row items-center justify-between">
+              <div>
+                <CardTitle className="text-white">Data Quality Analysis</CardTitle>
+                <CardDescription>Overview of your uploaded data</CardDescription>
+              </div>
+              <Button 
+                variant="outline" 
+                size="sm"
+                onClick={fetchQualityData}
+                className="border-slate-700"
+              >
+                <RefreshCw className="w-4 h-4 mr-2" />
+                Refresh
+              </Button>
+            </CardHeader>
+            <CardContent>
+              {qualityData ? (
+                <div className="space-y-6">
+                  {/* Stats Grid */}
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                    <div className="p-4 bg-slate-800 rounded-lg text-center">
+                      <p className="text-3xl font-bold text-cyan-500">{qualityData.total_records?.toLocaleString() || 0}</p>
+                      <p className="text-slate-400 text-sm">Total Records</p>
+                    </div>
+                    <div className="p-4 bg-slate-800 rounded-lg text-center">
+                      <p className="text-3xl font-bold text-emerald-500">{qualityData.unique_dealers || 0}</p>
+                      <p className="text-slate-400 text-sm">Unique Dealers</p>
+                    </div>
+                    <div className="p-4 bg-slate-800 rounded-lg text-center">
+                      <p className="text-3xl font-bold text-amber-500">{qualityData.unique_products || 0}</p>
+                      <p className="text-slate-400 text-sm">Unique Products</p>
+                    </div>
+                    <div className="p-4 bg-slate-800 rounded-lg text-center">
+                      <p className="text-3xl font-bold text-purple-500">{qualityData.date_range || 'N/A'}</p>
+                      <p className="text-slate-400 text-sm">Date Range</p>
+                    </div>
                   </div>
-                  <div className="flex justify-between p-3 bg-slate-800 rounded-lg">
-                    <span className="text-slate-400">Quality Score</span>
-                    <span className={`font-bold ${qualityData.quality_score >= 0.8 ? 'text-emerald-400' : 'text-amber-400'}`}>
-                      {(qualityData.quality_score * 100).toFixed(0)}%
-                    </span>
-                  </div>
-                  <div className="flex justify-between p-3 bg-slate-800 rounded-lg">
-                    <span className="text-slate-400">Missing Data</span>
-                    <span className="text-white">{qualityData.missing_percentage?.toFixed(1)}%</span>
-                  </div>
-                  <div className="flex justify-between p-3 bg-slate-800 rounded-lg">
-                    <span className="text-slate-400">Duplicates</span>
-                    <span className="text-white">{qualityData.duplicates}</span>
-                  </div>
-                </CardContent>
-              </Card>
 
-              <Card className="bg-slate-900 border-slate-800">
-                <CardHeader>
-                  <CardTitle className="text-white">Data Range</CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  {qualityData.date_range && (
-                    <>
-                      <div className="flex justify-between p-3 bg-slate-800 rounded-lg">
-                        <span className="text-slate-400">Start</span>
-                        <span className="text-white">{qualityData.date_range.start_year}/{qualityData.date_range.start_month}</span>
+                  {/* Quality Score */}
+                  {qualityData.quality_score !== undefined && (
+                    <div className="p-4 bg-slate-800 rounded-lg">
+                      <div className="flex items-center justify-between mb-2">
+                        <span className="text-white font-medium">Data Quality Score</span>
+                        <span className={`font-bold ${
+                          qualityData.quality_score >= 80 ? 'text-emerald-500' :
+                          qualityData.quality_score >= 60 ? 'text-amber-500' : 'text-red-500'
+                        }`}>
+                          {qualityData.quality_score}%
+                        </span>
                       </div>
-                      <div className="flex justify-between p-3 bg-slate-800 rounded-lg">
-                        <span className="text-slate-400">End</span>
-                        <span className="text-white">{qualityData.date_range.end_year}/{qualityData.date_range.end_month}</span>
-                      </div>
-                    </>
+                      <Progress value={qualityData.quality_score} className="h-2" />
+                    </div>
                   )}
-                  <div className="flex justify-between p-3 bg-slate-800 rounded-lg">
-                    <span className="text-slate-400">Columns Detected</span>
-                    <span className="text-white">{qualityData.columns?.length || 0}</span>
-                  </div>
-                </CardContent>
-              </Card>
-            </div>
-          ) : (
-            <Card className="bg-slate-900 border-slate-800">
-              <CardContent className="py-12 text-center">
-                <Database className="w-12 h-12 text-slate-600 mx-auto mb-4" />
-                <p className="text-slate-400">No data uploaded yet. Upload a file to see quality metrics.</p>
-              </CardContent>
-            </Card>
-          )}
+
+                  {/* Issues */}
+                  {qualityData.issues?.length > 0 && (
+                    <div className="space-y-2">
+                      <p className="text-white font-medium">Data Issues</p>
+                      {qualityData.issues.map((issue, i) => (
+                        <Alert key={i} className="bg-amber-500/10 border-amber-500/30">
+                          <AlertCircle className="h-4 w-4 text-amber-500" />
+                          <AlertDescription className="text-amber-300">{issue}</AlertDescription>
+                        </Alert>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="text-center py-12 text-slate-400">
+                  <Database className="w-12 h-12 mx-auto mb-4 opacity-50" />
+                  <p>No data uploaded yet</p>
+                  <p className="text-sm">Upload a dataset to see quality analysis</p>
+                </div>
+              )}
+            </CardContent>
+          </Card>
         </TabsContent>
       </Tabs>
     </div>
