@@ -1,15 +1,23 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
 import axios from 'axios';
 import ReactECharts from 'echarts-for-react';
+import { jsPDF } from 'jspdf';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
 import { Button } from '../../components/ui/button';
 import { Slider } from '../../components/ui/slider';
+import { Input } from '../../components/ui/input';
+import { Label } from '../../components/ui/label';
+import { Textarea } from '../../components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/select';
 import { Alert, AlertDescription } from '../../components/ui/alert';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../components/ui/table';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '../../components/ui/dialog';
-import { Boxes, Zap, Loader2, Download, AlertCircle, TrendingUp, Users, MapPin, Lightbulb, BarChart3, X } from 'lucide-react';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '../../components/ui/dialog';
+import { Checkbox } from '../../components/ui/checkbox';
+import { 
+  Boxes, Loader2, Download, AlertCircle, TrendingUp, Users, MapPin, 
+  Lightbulb, BarChart3, Shield, Share2, FileText, Lock, Send
+} from 'lucide-react';
 import { toast } from 'sonner';
 
 const API = `${import.meta.env.VITE_BACKEND_URL}/api`;
@@ -28,6 +36,36 @@ export default function ComboEngine() {
   const [bundleDetails, setBundleDetails] = useState(null);
   const [loadingDetails, setLoadingDetails] = useState(false);
   const [showPopup, setShowPopup] = useState(false);
+  
+  // Share modal state
+  const [showShareModal, setShowShareModal] = useState(false);
+  const [shareWithDP, setShareWithDP] = useState(false);
+  const [shareMessage, setShareMessage] = useState('');
+  const [selectedRecipients, setSelectedRecipients] = useState([]);
+  const [users, setUsers] = useState([]);
+  const [loadingUsers, setLoadingUsers] = useState(false);
+  const [sending, setSending] = useState(false);
+  
+  // DP Settings
+  const [epsilon, setEpsilon] = useState(1.0);
+  const [clipNorm, setClipNorm] = useState(1.0);
+  
+  // Fetch users for sharing
+  useEffect(() => {
+    fetchUsers();
+  }, [tenantId]);
+  
+  const fetchUsers = async () => {
+    setLoadingUsers(true);
+    try {
+      const response = await axios.get(`${API}/tenant/${tenantId}/users`);
+      setUsers(response.data.users || []);
+    } catch (error) {
+      console.error('Failed to fetch users');
+    } finally {
+      setLoadingUsers(false);
+    }
+  };
 
   const handleAnalyze = async () => {
     setAnalyzing(true);
@@ -90,6 +128,195 @@ export default function ComboEngine() {
     a.download = 'product_bundles.csv';
     a.click();
     toast.success('Downloaded CSV');
+  };
+
+  // Download Bundle as PDF
+  const downloadBundlePDF = () => {
+    if (!selectedBundle || !bundleDetails) return;
+    
+    const doc = new jsPDF();
+    const pageWidth = doc.internal.pageSize.getWidth();
+    let y = 20;
+    
+    // Header
+    doc.setFontSize(20);
+    doc.setTextColor(16, 185, 129); // emerald
+    doc.text('Bundle Analysis Report', pageWidth / 2, y, { align: 'center' });
+    y += 15;
+    
+    // Date
+    doc.setFontSize(10);
+    doc.setTextColor(100);
+    doc.text(`Generated: ${new Date().toLocaleString()}`, pageWidth / 2, y, { align: 'center' });
+    y += 20;
+    
+    // Bundle Summary
+    doc.setFontSize(14);
+    doc.setTextColor(0);
+    doc.text('Bundle Summary', 20, y);
+    y += 10;
+    
+    doc.setFontSize(12);
+    const antecedentNames = bundleDetails.full_product_names 
+      ? selectedBundle.antecedent.map(a => bundleDetails.full_product_names[a] || a).join(', ')
+      : selectedBundle.antecedent.join(', ');
+    const consequentNames = bundleDetails.full_product_names
+      ? selectedBundle.consequent.map(c => bundleDetails.full_product_names[c] || c).join(', ')
+      : selectedBundle.consequent.join(', ');
+    
+    doc.text(`If customer buys: ${antecedentNames}`, 20, y);
+    y += 7;
+    doc.text(`Then also buys: ${consequentNames}`, 20, y);
+    y += 15;
+    
+    // Metrics
+    doc.setFontSize(14);
+    doc.text('Performance Metrics', 20, y);
+    y += 10;
+    
+    doc.setFontSize(11);
+    doc.text(`Support: ${(selectedBundle.support * 100).toFixed(2)}%`, 20, y);
+    doc.text(`Confidence: ${(selectedBundle.confidence * 100).toFixed(2)}%`, 80, y);
+    y += 7;
+    doc.text(`Lift: ${selectedBundle.lift.toFixed(3)}`, 20, y);
+    doc.text(`Transactions: ${bundleDetails.transaction_count}`, 80, y);
+    y += 15;
+    
+    // Top Dealers
+    if (bundleDetails.top_dealers?.length > 0) {
+      doc.setFontSize(14);
+      doc.text('Top 5 Dealers', 20, y);
+      y += 10;
+      
+      doc.setFontSize(10);
+      bundleDetails.top_dealers.forEach((dealer, i) => {
+        doc.text(`${i + 1}. ${dealer.name || dealer.dealer_code} - ${dealer.count} orders`, 25, y);
+        y += 6;
+      });
+      y += 10;
+    }
+    
+    // Top Regions
+    if (bundleDetails.top_regions?.length > 0) {
+      doc.setFontSize(14);
+      doc.text('Top Regions', 20, y);
+      y += 10;
+      
+      doc.setFontSize(10);
+      bundleDetails.top_regions.forEach((region, i) => {
+        doc.text(`${i + 1}. ${region.region} - ${region.count} orders`, 25, y);
+        y += 6;
+      });
+      y += 10;
+    }
+    
+    // Recommendation
+    if (bundleDetails.recommendation) {
+      doc.setFontSize(14);
+      doc.text('Business Recommendation', 20, y);
+      y += 10;
+      
+      doc.setFontSize(10);
+      const splitRec = doc.splitTextToSize(bundleDetails.recommendation, pageWidth - 40);
+      doc.text(splitRec, 20, y);
+    }
+    
+    doc.save(`bundle_${selectedBundle.antecedent[0]}_${selectedBundle.consequent[0]}.pdf`);
+    toast.success('PDF downloaded successfully!');
+  };
+
+  // Open share modal
+  const openShareModal = (withDP) => {
+    setShareWithDP(withDP);
+    setShareMessage('');
+    setSelectedRecipients([]);
+    setEpsilon(1.0);
+    setClipNorm(1.0);
+    setShowShareModal(true);
+  };
+
+  // Toggle recipient selection
+  const toggleRecipient = (userId) => {
+    setSelectedRecipients(prev => 
+      prev.includes(userId) 
+        ? prev.filter(id => id !== userId)
+        : [...prev, userId]
+    );
+  };
+
+  // Apply DP noise to value
+  const applyDPNoise = (value, sensitivity = 1) => {
+    const noise = (Math.random() - 0.5) * 2 * (sensitivity / epsilon);
+    return value + noise;
+  };
+
+  // Get DP-applied metrics preview
+  const getDPPreview = () => {
+    if (!selectedBundle || !bundleDetails) return null;
+    
+    return {
+      support: applyDPNoise(selectedBundle.support * 100, 5),
+      confidence: applyDPNoise(selectedBundle.confidence * 100, 5),
+      lift: applyDPNoise(selectedBundle.lift, 0.5),
+      transactions: Math.round(applyDPNoise(bundleDetails.transaction_count, 50))
+    };
+  };
+
+  // Send share notification
+  const handleSendShare = async () => {
+    if (selectedRecipients.length === 0) {
+      toast.error('Please select at least one recipient');
+      return;
+    }
+    
+    setSending(true);
+    try {
+      const dpPreview = shareWithDP ? getDPPreview() : null;
+      
+      const payload = {
+        recipients: selectedRecipients,
+        type: shareWithDP ? 'bundle_dp' : 'bundle',
+        subject: `Bundle Insight: ${selectedBundle.antecedent.join(', ')} → ${selectedBundle.consequent.join(', ')}`,
+        message: shareMessage || null,
+        bundle_data: {
+          antecedent: selectedBundle.antecedent,
+          consequent: selectedBundle.consequent,
+          full_product_names: bundleDetails.full_product_names || {},
+          metrics: shareWithDP ? {
+            support: dpPreview.support / 100,
+            confidence: dpPreview.confidence / 100,
+            lift: dpPreview.lift,
+            transactions: dpPreview.transactions
+          } : {
+            support: selectedBundle.support,
+            confidence: selectedBundle.confidence,
+            lift: selectedBundle.lift,
+            transactions: bundleDetails.transaction_count
+          },
+          top_dealers: bundleDetails.top_dealers?.slice(0, 3) || [],
+          top_regions: bundleDetails.top_regions?.slice(0, 3) || [],
+          recommendation: bundleDetails.recommendation
+        },
+        dp_applied: shareWithDP,
+        dp_settings: shareWithDP ? { epsilon, clip_norm: clipNorm } : null
+      };
+      
+      await axios.post(`${API}/tenant/${tenantId}/notifications/send`, payload);
+      
+      toast.success(`Bundle shared with ${selectedRecipients.length} recipient(s)!`);
+      setShowShareModal(false);
+    } catch (error) {
+      toast.error(error.response?.data?.detail || 'Failed to share bundle');
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const getPrivacyLevel = () => {
+    if (epsilon <= 0.1) return { level: 'Very High Privacy', color: 'text-purple-400' };
+    if (epsilon <= 0.5) return { level: 'High Privacy', color: 'text-cyan-400' };
+    if (epsilon <= 1.0) return { level: 'Balanced', color: 'text-emerald-400' };
+    return { level: 'Low Privacy', color: 'text-amber-400' };
   };
 
   const getTrendChartOptions = () => {
@@ -160,6 +387,9 @@ export default function ComboEngine() {
     };
   };
 
+  const dpPreview = shareWithDP ? getDPPreview() : null;
+  const privacyLevel = getPrivacyLevel();
+
   return (
     <div className="space-y-6" data-testid="combo-engine-page">
       <div className="flex items-center justify-between">
@@ -168,11 +398,9 @@ export default function ComboEngine() {
           <p className="text-slate-400 mt-1">Discover product bundles using association rules</p>
         </div>
         {results?.rules?.length > 0 && (
-          <div className="flex gap-2">
-            <Button variant="outline" className="border-slate-700 text-white" onClick={downloadCSV}>
-              <Download className="w-4 h-4 mr-2" />Download CSV
-            </Button>
-          </div>
+          <Button variant="outline" className="border-slate-700 text-white" onClick={downloadCSV}>
+            <Download className="w-4 h-4 mr-2" />Download CSV
+          </Button>
         )}
       </div>
 
@@ -193,11 +421,6 @@ export default function ComboEngine() {
                 <SelectItem value="fpgrowth" className="text-white">FP-Growth (Ultra-Fast)</SelectItem>
               </SelectContent>
             </Select>
-            <p className="text-slate-500 text-sm mt-2">
-              {algorithm === 'apriori' 
-                ? 'Classic algorithm, generates candidate itemsets' 
-                : 'Faster algorithm using FP-tree structure'}
-            </p>
           </CardContent>
         </Card>
 
@@ -214,9 +437,6 @@ export default function ComboEngine() {
               max={50}
               step={1}
             />
-            <p className="text-slate-500 text-sm mt-2">
-              Items must appear in at least {minSupport}% of transactions
-            </p>
           </CardContent>
         </Card>
 
@@ -233,9 +453,6 @@ export default function ComboEngine() {
               max={100}
               step={5}
             />
-            <p className="text-slate-500 text-sm mt-2">
-              Rules must have at least {minConfidence}% confidence
-            </p>
           </CardContent>
         </Card>
       </div>
@@ -276,7 +493,7 @@ export default function ComboEngine() {
             <Alert className="bg-amber-950/30 border-amber-500/30">
               <AlertCircle className="h-4 w-4 text-amber-500" />
               <AlertDescription className="text-amber-300">
-                No rules found with current thresholds. Try lowering minimum support or confidence.
+                No rules found. Try lowering minimum support or confidence.
               </AlertDescription>
             </Alert>
           ) : (
@@ -389,9 +606,22 @@ export default function ComboEngine() {
                   <span className="text-emerald-500 text-xl">→</span>
                   <span className="font-bold text-emerald-400">{selectedBundle.consequent.join(' + ')}</span>
                 </div>
-                <p className="text-slate-400 text-sm mt-2">
-                  Full products: {[...selectedBundle.antecedent, ...selectedBundle.consequent].join(', ')}
-                </p>
+                <div className="mt-3 space-y-1">
+                  <p className="text-slate-300 text-sm">
+                    <span className="text-slate-500">Full products:</span>
+                  </p>
+                  {bundleDetails.full_product_names ? (
+                    <ul className="text-sm text-slate-300 ml-4 space-y-1">
+                      {[...selectedBundle.antecedent, ...selectedBundle.consequent].map((code, i) => (
+                        <li key={i}>• {bundleDetails.full_product_names[code] || code}</li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="text-slate-400 text-sm ml-4">
+                      {[...selectedBundle.antecedent, ...selectedBundle.consequent].join(', ')}
+                    </p>
+                  )}
+                </div>
               </div>
 
               {/* Metrics */}
@@ -416,7 +646,6 @@ export default function ComboEngine() {
 
               {/* Top Dealers & Regions */}
               <div className="grid md:grid-cols-2 gap-4">
-                {/* Top Dealers */}
                 <div className="p-4 bg-slate-800 rounded-lg">
                   <h4 className="text-sm font-semibold text-white flex items-center gap-2 mb-3">
                     <Users className="w-4 h-4 text-cyan-500" />
@@ -438,7 +667,6 @@ export default function ComboEngine() {
                   )}
                 </div>
 
-                {/* Top Regions */}
                 <div className="p-4 bg-slate-800 rounded-lg">
                   <h4 className="text-sm font-semibold text-white flex items-center gap-2 mb-3">
                     <MapPin className="w-4 h-4 text-emerald-500" />
@@ -484,12 +712,171 @@ export default function ComboEngine() {
                   {bundleDetails.recommendation}
                 </p>
               </div>
+
+              {/* Action Buttons */}
+              <div className="flex gap-3 pt-4 border-t border-slate-700">
+                <Button
+                  onClick={downloadBundlePDF}
+                  className="flex-1 bg-red-600 hover:bg-red-500"
+                >
+                  <FileText className="w-4 h-4 mr-2" />
+                  Download PDF
+                </Button>
+                <Button
+                  onClick={() => openShareModal(true)}
+                  className="flex-1 bg-purple-600 hover:bg-purple-500"
+                >
+                  <Shield className="w-4 h-4 mr-2" />
+                  Add DP
+                </Button>
+                <Button
+                  onClick={() => openShareModal(false)}
+                  className="flex-1 bg-cyan-600 hover:bg-cyan-500"
+                >
+                  <Share2 className="w-4 h-4 mr-2" />
+                  Share
+                </Button>
+              </div>
             </div>
           ) : (
             <div className="text-center py-8 text-slate-400">
               No data available
             </div>
           )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Share Modal */}
+      <Dialog open={showShareModal} onOpenChange={setShowShareModal}>
+        <DialogContent className="bg-slate-900 border-slate-700 text-white max-w-xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              {shareWithDP ? (
+                <>
+                  <Lock className="w-5 h-5 text-purple-500" />
+                  Share with Differential Privacy
+                </>
+              ) : (
+                <>
+                  <Share2 className="w-5 h-5 text-cyan-500" />
+                  Share Bundle
+                </>
+              )}
+            </DialogTitle>
+            <DialogDescription className="text-slate-400">
+              {shareWithDP 
+                ? 'Apply privacy protection before sharing this bundle insight'
+                : 'Share this bundle insight with team members'}
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 mt-4">
+            {/* Recipients */}
+            <div className="space-y-2">
+              <Label className="text-slate-300">Select Recipients</Label>
+              <div className="max-h-32 overflow-y-auto bg-slate-800 rounded-lg p-2 space-y-1">
+                {loadingUsers ? (
+                  <p className="text-slate-500 text-sm text-center py-2">Loading users...</p>
+                ) : users.length === 0 ? (
+                  <p className="text-slate-500 text-sm text-center py-2">No other users found</p>
+                ) : (
+                  users.map((user) => (
+                    <div 
+                      key={user.id}
+                      className={`flex items-center gap-3 p-2 rounded cursor-pointer transition-colors ${
+                        selectedRecipients.includes(user.id) 
+                          ? 'bg-cyan-600/20 border border-cyan-500/30' 
+                          : 'hover:bg-slate-700'
+                      }`}
+                      onClick={() => toggleRecipient(user.id)}
+                    >
+                      <Checkbox 
+                        checked={selectedRecipients.includes(user.id)}
+                        className="border-slate-600"
+                      />
+                      <div>
+                        <p className="text-white text-sm">{user.name || user.email}</p>
+                        <p className="text-slate-500 text-xs">{user.registration_no}</p>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+
+            {/* DP Settings */}
+            {shareWithDP && (
+              <div className="space-y-4 p-4 bg-purple-900/20 rounded-lg border border-purple-500/20">
+                <h4 className="font-semibold text-white flex items-center gap-2">
+                  <Shield className="w-4 h-4 text-purple-400" />
+                  Differential Privacy Settings
+                </h4>
+                
+                <div className="space-y-2">
+                  <div className="flex justify-between">
+                    <Label className="text-slate-300">Privacy Budget (ε)</Label>
+                    <span className={`font-mono ${privacyLevel.color}`}>{epsilon.toFixed(1)}</span>
+                  </div>
+                  <Slider
+                    value={[epsilon]}
+                    onValueChange={([v]) => setEpsilon(v)}
+                    min={0.1}
+                    max={2.0}
+                    step={0.1}
+                  />
+                  <p className="text-xs text-slate-500">
+                    Privacy Level: <span className={privacyLevel.color}>{privacyLevel.level}</span>
+                  </p>
+                </div>
+
+                {/* DP Preview */}
+                {dpPreview && (
+                  <div className="p-3 bg-slate-800 rounded-lg">
+                    <p className="text-xs text-slate-400 mb-2">Preview with DP Applied:</p>
+                    <div className="grid grid-cols-2 gap-2 text-sm">
+                      <div>Support: <span className="text-cyan-400">{dpPreview.support.toFixed(1)}%</span></div>
+                      <div>Confidence: <span className="text-emerald-400">{dpPreview.confidence.toFixed(1)}%</span></div>
+                      <div>Lift: <span className="text-amber-400">{dpPreview.lift.toFixed(2)}</span></div>
+                      <div>Transactions: <span className="text-purple-400">{dpPreview.transactions}</span></div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Message */}
+            <div className="space-y-2">
+              <Label className="text-slate-300">Add Message (Optional)</Label>
+              <Textarea
+                value={shareMessage}
+                onChange={(e) => setShareMessage(e.target.value)}
+                placeholder="Add a note or context for this bundle insight..."
+                className="bg-slate-800 border-slate-700 text-white min-h-[80px]"
+              />
+            </div>
+          </div>
+
+          <DialogFooter className="mt-6">
+            <Button
+              variant="outline"
+              onClick={() => setShowShareModal(false)}
+              className="border-slate-700 text-white"
+            >
+              Cancel
+            </Button>
+            <Button
+              onClick={handleSendShare}
+              disabled={sending || selectedRecipients.length === 0}
+              className={shareWithDP ? 'bg-purple-600 hover:bg-purple-500' : 'bg-cyan-600 hover:bg-cyan-500'}
+            >
+              {sending ? (
+                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+              ) : (
+                <Send className="w-4 h-4 mr-2" />
+              )}
+              {shareWithDP ? 'Share with DP' : 'Share'}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

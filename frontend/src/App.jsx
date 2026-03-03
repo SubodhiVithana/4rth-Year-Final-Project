@@ -56,6 +56,7 @@ import ComboEngine from "./pages/tenant/ComboEngine";
 import KPITesting from "./pages/tenant/KPITesting";
 import Reports from "./pages/tenant/Reports";
 import FederatedHub from "./pages/tenant/FederatedHub";
+import Notifications from "./pages/tenant/Notifications";
 import Activity from "./pages/tenant/Activity";
 import Settings from "./pages/tenant/Settings";
 
@@ -181,6 +182,9 @@ function AppRoutes() {
         
         {/* Reporting */}
         <Route path="reports" element={<Reports />} />
+        
+        {/* Notifications */}
+        <Route path="notifications" element={<Notifications />} />
         
         {/* Federated Learning */}
         <Route path="federated" element={<FederatedHub />} />

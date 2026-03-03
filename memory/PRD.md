@@ -3,9 +3,32 @@
 ## Overview
 B2B Intellica is a Federated Business Intelligence (BI) platform for Sri Lankan manufacturers with ML-powered analytics, privacy-preserving features, and comprehensive reporting.
 
-## Version: 2.7.0 - Industry-Standard Reports Page
+## Version: 2.8.0 - Combo Engine Enhancement + Notification System
 
 ## Latest Updates (Mar 3, 2026)
+
+### NEW: Combo Engine Enhancement
+- **Full Product Names**: Bundle details now show full product names (not just codes)
+- **3 Action Buttons** after Business Recommendation:
+  - **Download PDF**: Export bundle analytics as PDF
+  - **Add DP**: Apply Differential Privacy before sharing (with epsilon slider, privacy preview)
+  - **Share**: Direct share to team members
+- **Both Add DP and Share**: Allow adding optional text messages with bundles
+
+### NEW: Notification System
+- **New page**: Notifications (Inbox, Sent, Compose, Bin tabs)
+- **Features**:
+  - Send text messages to team members
+  - Send bundle insights (with/without DP)
+  - Send mixed messages (text + bundle data)
+  - View received bundles with DP indicator
+  - Download PDF from received bundles
+  - Reply to messages
+  - Delete/Restore from bin
+- **Backend APIs**: 8 new notification endpoints
+- **Sidebar**: Added Notifications link with badge support
+
+### Previous Updates
 - **Reports Page Complete Overhaul (All 5 Phases)**:
   - **Phase 1 - Report Types**: Added 6 report categories (Sales Performance, Regional Analysis, Brand Performance, Dealer Analysis, Executive Summary, Forecast Report)
   - **Phase 2 - Filters & Parameters**: Added time period, comparison, region, and brand filters with configuration dialog

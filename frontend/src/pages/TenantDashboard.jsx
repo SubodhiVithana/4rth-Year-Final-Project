@@ -6,7 +6,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Avatar, AvatarFallback } from '../components/ui/avatar';
 import { 
   LayoutDashboard, Upload, LineChart, MousePointerClick, Boxes, TestTube,
-  FileText, Globe, History, Settings, LogOut, ChevronDown, Menu, X, Building2
+  FileText, Globe, History, Settings, LogOut, ChevronDown, Menu, X, Building2, Bell
 } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { useI18n, languageNames } from '../lib/i18n';
@@ -20,6 +20,7 @@ const navItems = [
   { path: 'combo-engine', label: 'Combo Engine', icon: Boxes },
   { path: 'kpi-testing', label: 'KPI & A/B Testing', icon: TestTube },
   { path: 'reports', label: 'Reports', icon: FileText },
+  { path: 'notifications', label: 'Notifications', icon: Bell },
   { path: 'federated', label: 'Federated Hub', icon: Globe },
   { path: 'activity', label: 'Activity Log', icon: History },
   { path: 'settings', label: 'Settings', icon: Settings },

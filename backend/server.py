@@ -3397,6 +3397,18 @@ async def get_bundle_details(
             for k, v in sorted(monthly_data.items())
         ]
         
+        # Get full product names
+        full_product_names = {}
+        for product in bundle_products:
+            item = await db.sales_data.find_one(
+                {"tenant_id": tenant_id, "Brand": product},
+                {"_id": 0, "Brand": 1, "ItemName": 1}
+            )
+            if item:
+                full_product_names[product] = item.get("ItemName", product)
+            else:
+                full_product_names[product] = product
+        
         # Generate AI Recommendation based on the data
         recommendation = generate_bundle_recommendation(
             antecedent, consequent, transaction_count, top_dealers, top_regions
@@ -3405,6 +3417,7 @@ async def get_bundle_details(
         return {
             "antecedent": antecedent,
             "consequent": consequent,
+            "full_product_names": full_product_names,
             "transaction_count": transaction_count,
             "top_dealers": top_dealers,
             "top_regions": top_regions,
@@ -3540,6 +3553,237 @@ async def run_ab_test(
     except Exception as e:
         logger.error(f"A/B test error: {str(e)}")
         raise HTTPException(status_code=500, detail=f"Test failed: {str(e)}")
+
+# ============== NOTIFICATIONS ==============
+
+@api_router.get("/tenant/{tenant_id}/notifications")
+async def get_inbox(tenant_id: str, user: dict = Depends(get_current_user)):
+    """Get received notifications (inbox)"""
+    await verify_tenant_access(user, tenant_id)
+    
+    try:
+        notifications = await db.notifications.find(
+            {
+                "tenant_id": tenant_id,
+                "recipients.user_id": user['id'],
+                "deleted_by": {"$nin": [user['id']]}
+            },
+            {"_id": 0}
+        ).sort("created_at", -1).to_list(100)
+        
+        # Add read status for current user
+        for n in notifications:
+            for r in n.get('recipients', []):
+                if r['user_id'] == user['id']:
+                    n['read'] = r.get('read', False)
+                    break
+        
+        return {"notifications": notifications}
+    except Exception as e:
+        logger.error(f"Get inbox error: {str(e)}")
+        return {"notifications": []}
+
+
+@api_router.get("/tenant/{tenant_id}/notifications/sent")
+async def get_sent(tenant_id: str, user: dict = Depends(get_current_user)):
+    """Get sent notifications"""
+    await verify_tenant_access(user, tenant_id)
+    
+    try:
+        notifications = await db.notifications.find(
+            {"tenant_id": tenant_id, "sender_id": user['id']},
+            {"_id": 0}
+        ).sort("created_at", -1).to_list(100)
+        
+        return {"notifications": notifications}
+    except Exception as e:
+        logger.error(f"Get sent error: {str(e)}")
+        return {"notifications": []}
+
+
+@api_router.get("/tenant/{tenant_id}/notifications/bin")
+async def get_bin(tenant_id: str, user: dict = Depends(get_current_user)):
+    """Get deleted notifications (bin)"""
+    await verify_tenant_access(user, tenant_id)
+    
+    try:
+        notifications = await db.notifications.find(
+            {
+                "tenant_id": tenant_id,
+                "recipients.user_id": user['id'],
+                "deleted_by": user['id']
+            },
+            {"_id": 0}
+        ).sort("created_at", -1).to_list(100)
+        
+        return {"notifications": notifications}
+    except Exception as e:
+        logger.error(f"Get bin error: {str(e)}")
+        return {"notifications": []}
+
+
+@api_router.get("/tenant/{tenant_id}/notifications/unread-count")
+async def get_unread_count(tenant_id: str, user: dict = Depends(get_current_user)):
+    """Get unread notification count for badge"""
+    await verify_tenant_access(user, tenant_id)
+    
+    try:
+        count = await db.notifications.count_documents({
+            "tenant_id": tenant_id,
+            "recipients": {
+                "$elemMatch": {
+                    "user_id": user['id'],
+                    "read": False
+                }
+            },
+            "deleted_by": {"$nin": [user['id']]}
+        })
+        
+        return {"count": count}
+    except Exception as e:
+        logger.error(f"Unread count error: {str(e)}")
+        return {"count": 0}
+
+
+@api_router.post("/tenant/{tenant_id}/notifications/send")
+async def send_notification(tenant_id: str, data: dict, user: dict = Depends(get_current_user)):
+    """Send a notification to other users"""
+    await verify_tenant_access(user, tenant_id)
+    
+    try:
+        recipients = data.get('recipients', [])
+        if not recipients:
+            raise HTTPException(status_code=400, detail="No recipients specified")
+        
+        # Get sender info
+        sender = await db.users.find_one({"id": user['id']}, {"_id": 0})
+        sender_name = sender.get('name', sender.get('email', 'Unknown')) if sender else 'Unknown'
+        
+        # Get recipient info
+        recipient_users = await db.users.find(
+            {"id": {"$in": recipients}},
+            {"_id": 0, "id": 1, "name": 1, "email": 1, "registration_no": 1}
+        ).to_list(100)
+        
+        recipient_list = [
+            {
+                "user_id": r['id'],
+                "name": r.get('name', r.get('email', 'Unknown')),
+                "registration_no": r.get('registration_no', ''),
+                "read": False
+            }
+            for r in recipient_users
+        ]
+        
+        notification = {
+            "id": str(uuid.uuid4()),
+            "tenant_id": tenant_id,
+            "sender_id": user['id'],
+            "sender_name": sender_name,
+            "sender_reg_no": sender.get('registration_no', '') if sender else '',
+            "recipients": recipient_list,
+            "type": data.get('type', 'text'),
+            "subject": data.get('subject', 'No Subject'),
+            "message": data.get('message'),
+            "bundle_data": data.get('bundle_data'),
+            "dp_applied": data.get('dp_applied', False),
+            "dp_settings": data.get('dp_settings'),
+            "deleted_by": [],
+            "created_at": datetime.now(timezone.utc).isoformat()
+        }
+        
+        await db.notifications.insert_one(notification.copy())
+        
+        await log_activity(tenant_id, user['id'], "notification_sent", {
+            "recipients": len(recipients),
+            "type": data.get('type', 'text')
+        })
+        
+        return {"message": "Notification sent", "id": notification['id']}
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Send notification error: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Failed to send: {str(e)}")
+
+
+@api_router.put("/tenant/{tenant_id}/notifications/{notification_id}/read")
+async def mark_as_read(tenant_id: str, notification_id: str, user: dict = Depends(get_current_user)):
+    """Mark notification as read"""
+    await verify_tenant_access(user, tenant_id)
+    
+    try:
+        await db.notifications.update_one(
+            {"id": notification_id, "recipients.user_id": user['id']},
+            {"$set": {"recipients.$.read": True}}
+        )
+        return {"message": "Marked as read"}
+    except Exception as e:
+        logger.error(f"Mark read error: {str(e)}")
+        raise HTTPException(status_code=500, detail="Failed to mark as read")
+
+
+@api_router.put("/tenant/{tenant_id}/notifications/{notification_id}/delete")
+async def delete_notification(tenant_id: str, notification_id: str, user: dict = Depends(get_current_user)):
+    """Move notification to bin (soft delete)"""
+    await verify_tenant_access(user, tenant_id)
+    
+    try:
+        await db.notifications.update_one(
+            {"id": notification_id},
+            {"$addToSet": {"deleted_by": user['id']}}
+        )
+        return {"message": "Moved to bin"}
+    except Exception as e:
+        logger.error(f"Delete notification error: {str(e)}")
+        raise HTTPException(status_code=500, detail="Failed to delete")
+
+
+@api_router.put("/tenant/{tenant_id}/notifications/{notification_id}/restore")
+async def restore_notification(tenant_id: str, notification_id: str, user: dict = Depends(get_current_user)):
+    """Restore notification from bin"""
+    await verify_tenant_access(user, tenant_id)
+    
+    try:
+        await db.notifications.update_one(
+            {"id": notification_id},
+            {"$pull": {"deleted_by": user['id']}}
+        )
+        return {"message": "Restored"}
+    except Exception as e:
+        logger.error(f"Restore notification error: {str(e)}")
+        raise HTTPException(status_code=500, detail="Failed to restore")
+
+
+@api_router.delete("/tenant/{tenant_id}/notifications/{notification_id}")
+async def permanent_delete_notification(tenant_id: str, notification_id: str, user: dict = Depends(get_current_user)):
+    """Permanently delete notification"""
+    await verify_tenant_access(user, tenant_id)
+    
+    try:
+        await db.notifications.delete_one({"id": notification_id})
+        return {"message": "Permanently deleted"}
+    except Exception as e:
+        logger.error(f"Permanent delete error: {str(e)}")
+        raise HTTPException(status_code=500, detail="Failed to delete")
+
+
+@api_router.get("/tenant/{tenant_id}/users")
+async def get_tenant_users(tenant_id: str, user: dict = Depends(get_current_user)):
+    """Get all users in the same tenant"""
+    await verify_tenant_access(user, tenant_id)
+    
+    try:
+        users = await db.users.find(
+            {"tenant_id": tenant_id, "id": {"$ne": user['id']}},
+            {"_id": 0, "id": 1, "name": 1, "email": 1, "registration_no": 1}
+        ).to_list(100)
+        
+        return {"users": users}
+    except Exception as e:
+        logger.error(f"Get users error: {str(e)}")
+        return {"users": []}
+
 
 # ============== REPORTS ==============
 
@@ -4501,16 +4745,6 @@ async def update_user_profile(
     updated_user = await db.users.find_one({"id": user["id"]}, {"_id": 0, "public_key": 0})
     return {"message": "Profile updated", "user": updated_user}
 
-@api_router.get("/tenant/{tenant_id}/users")
-async def get_tenant_users(tenant_id: str, user: dict = Depends(get_current_user)):
-    """Get users for tenant (admin only)"""
-    await verify_tenant_access(user, tenant_id)
-    
-    if user.get("role") != "admin":
-        raise HTTPException(status_code=403, detail="Admin access required")
-    
-    users = await db.users.find({"tenant_id": tenant_id}, {"_id": 0, "public_key": 0}).to_list(100)
-    return {"users": users}
 
 # ============== ROOT ==============
 
