@@ -54,10 +54,61 @@ export default function Overview() {
       // Create chart instance
       chartInstance.current = echarts.init(mapRef.current, 'dark');
       
+      // Map zone/city names to province names
+      const zoneToProvince = {
+        'Colombo': 'Western',
+        'Gampaha': 'Western',
+        'Kalutara': 'Western',
+        'Western': 'Western',
+        'Kandy': 'Central',
+        'Matale': 'Central',
+        'Nuwara Eliya': 'Central',
+        'Central': 'Central',
+        'Central A': 'Central',
+        'Central B': 'Central',
+        'Galle': 'Southern',
+        'Matara': 'Southern',
+        'Hambantota': 'Southern',
+        'Southern': 'Southern',
+        'Jaffna': 'Northern',
+        'Kilinochchi': 'Northern',
+        'Mannar': 'Northern',
+        'Mullaitivu': 'Northern',
+        'Vavuniya': 'Northern',
+        'Northern': 'Northern',
+        'Trincomalee': 'Eastern',
+        'Batticaloa': 'Eastern',
+        'Ampara': 'Eastern',
+        'Eastern': 'Eastern',
+        'East': 'Eastern',
+        'Kurunegala': 'North Western',
+        'Puttalam': 'North Western',
+        'North Western': 'North Western',
+        'Anuradhapura': 'North Central',
+        'Polonnaruwa': 'North Central',
+        'North Central': 'North Central',
+        'Badulla': 'Uva',
+        'Monaragala': 'Uva',
+        'Uva': 'Uva',
+        'Ratnapura': 'Sabaragamuwa',
+        'Kegalle': 'Sabaragamuwa',
+        'Sabaragamuwa': 'Sabaragamuwa'
+      };
+      
+      // Aggregate sales by province
+      const provinceSales = {};
+      data.regional_sales.forEach(item => {
+        const province = zoneToProvince[item.region] || item.region;
+        if (!provinceSales[province]) {
+          provinceSales[province] = 0;
+        }
+        provinceSales[province] += item.sales || 0;
+      });
+      
       // Prepare data for map
-      const mapData = data.regional_sales.map(item => ({
-        name: item.region,
-        value: item.sales
+      const mapData = Object.entries(provinceSales).map(([name, value]) => ({
+        name,
+        value: Math.round(value)
       }));
       
       const maxSales = Math.max(...mapData.map(d => d.value));
