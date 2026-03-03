@@ -1481,6 +1481,7 @@ async def get_tenant_overview(tenant_id: str, user: dict = Depends(get_current_u
     
     return {
         "kpis": kpis,
+        "monthly_sales": monthly_sales,
         "monthly_trend": monthly_sales,
         "regional_sales": regional_sales,
         "brand_sales": brand_sales,
@@ -3123,35 +3124,36 @@ async def analyze_product_bundles(
     """Find product bundles using Apriori or FP-Growth"""
     await verify_tenant_access(user, tenant_id)
     
-    # Get transaction data (each transaction = dealer + month combination)
-    pipeline = [
-        {"$match": {"tenant_id": tenant_id}},
-        {"$group": {
-            "_id": {"dealer": "$DebCode", "year": "$Year", "month": "$Month"},
-            "products": {"$addToSet": "$Brand"}
-        }}
-    ]
-    transactions = await db.sales_data.aggregate(pipeline).to_list(10000)
-    
-    if len(transactions) < 10:
-        raise HTTPException(status_code=400, detail="Not enough transaction data for analysis")
-    
-    # Create basket matrix
-    all_products = set()
-    for t in transactions:
-        all_products.update(t["products"])
-    
-    all_products = sorted(list(all_products))
-    
-    # Create binary matrix
-    basket_data = []
-    for t in transactions:
-        row = {p: (p in t["products"]) for p in all_products}
-        basket_data.append(row)
-    
-    basket_df = pd.DataFrame(basket_data)
-    
     try:
+        # Get transaction data (each transaction = dealer + month combination) - limit to avoid memory issues
+        pipeline = [
+            {"$match": {"tenant_id": tenant_id}},
+            {"$group": {
+                "_id": {"dealer": "$DebCode", "year": "$Year", "month": "$Month"},
+                "products": {"$addToSet": "$Brand"}
+            }},
+            {"$limit": 5000}  # Limit transactions to prevent memory overflow
+        ]
+        transactions = await db.sales_data.aggregate(pipeline).to_list(5000)
+        
+        if len(transactions) < 10:
+            raise HTTPException(status_code=400, detail="Not enough transaction data for analysis")
+        
+        # Create basket matrix
+        all_products = set()
+        for t in transactions:
+            all_products.update(t["products"])
+        
+        all_products = sorted(list(all_products))
+        
+        # Create binary matrix
+        basket_data = []
+        for t in transactions:
+            row = {p: (p in t["products"]) for p in all_products}
+            basket_data.append(row)
+        
+        basket_df = pd.DataFrame(basket_data)
+        
         from mlxtend.frequent_patterns import apriori, fpgrowth, association_rules
         
         if algorithm == "fpgrowth":
@@ -3185,9 +3187,20 @@ async def analyze_product_bundles(
             "rules": rules_list
         }
         
+    except HTTPException:
+        raise
     except Exception as e:
-        logger.error(f"Combo engine error: {str(e)}")
-        raise HTTPException(status_code=500, detail=f"Analysis failed: {str(e)}")
+        error_msg = str(e)
+        logger.error(f"Combo engine error: {error_msg}")
+        
+        # Handle MongoDB Atlas quota errors
+        if "space quota" in error_msg.lower() or "atlas" in error_msg.lower():
+            raise HTTPException(
+                status_code=507, 
+                detail="Database storage limit reached. Please contact support to upgrade your plan or reduce data size."
+            )
+        
+        raise HTTPException(status_code=500, detail=f"Analysis failed: {error_msg}")
 
 # ============== KPI & A/B TESTING ==============
 
@@ -3204,69 +3217,84 @@ async def run_ab_test(
     """Run A/B test comparing two groups"""
     await verify_tenant_access(user, tenant_id)
     
-    from scipy import stats
+    try:
+        from scipy import stats
+        
+        # Get data for group A
+        group_a_data = await db.sales_data.find(
+            {"tenant_id": tenant_id, group_a_field: group_a_value},
+            {"_id": 0, metric: 1}
+        ).to_list(10000)
+        
+        # Get data for group B
+        group_b_data = await db.sales_data.find(
+            {"tenant_id": tenant_id, group_b_field: group_b_value},
+            {"_id": 0, metric: 1}
+        ).to_list(10000)
+        
+        if len(group_a_data) < 2 or len(group_b_data) < 2:
+            raise HTTPException(status_code=400, detail=f"Not enough data. Group A has {len(group_a_data)} records, Group B has {len(group_b_data)} records. Minimum 2 records required for each group.")
+        
+        group_a_values = [d[metric] for d in group_a_data if d.get(metric) is not None and isinstance(d.get(metric), (int, float))]
+        group_b_values = [d[metric] for d in group_b_data if d.get(metric) is not None and isinstance(d.get(metric), (int, float))]
+        
+        if len(group_a_values) < 2 or len(group_b_values) < 2:
+            raise HTTPException(status_code=400, detail=f"Not enough valid numeric data. Group A has {len(group_a_values)} valid values, Group B has {len(group_b_values)} valid values.")
+        
+        # T-Test
+        t_stat, p_value = stats.ttest_ind(group_a_values, group_b_values)
+        
+        # Handle NaN values
+        if np.isnan(t_stat) or np.isnan(p_value):
+            # If variance is 0 in either group
+            raise HTTPException(status_code=400, detail="Cannot compute statistical test - one or both groups have zero variance (all values are the same).")
+        
+        # Cohen's d
+        n1, n2 = len(group_a_values), len(group_b_values)
+        var1, var2 = np.var(group_a_values, ddof=1), np.var(group_b_values, ddof=1)
+        pooled_std = np.sqrt(((n1-1)*var1 + (n2-1)*var2) / (n1+n2-2))
+        cohens_d = (np.mean(group_a_values) - np.mean(group_b_values)) / pooled_std if pooled_std > 0 else 0
+        
+        # Effect size interpretation
+        if abs(cohens_d) < 0.2:
+            effect_size = "small"
+        elif abs(cohens_d) < 0.8:
+            effect_size = "medium"
+        else:
+            effect_size = "large"
+        
+        result = {
+            "group_a": {
+                "name": f"{group_a_field}: {group_a_value}",
+                "count": len(group_a_values),
+                "mean": round(float(np.mean(group_a_values)), 2),
+                "std": round(float(np.std(group_a_values)), 2)
+            },
+            "group_b": {
+                "name": f"{group_b_field}: {group_b_value}",
+                "count": len(group_b_values),
+                "mean": round(float(np.mean(group_b_values)), 2),
+                "std": round(float(np.std(group_b_values)), 2)
+            },
+            "test_results": {
+                "t_statistic": round(float(t_stat), 4),
+                "p_value": round(float(p_value), 6),
+                "significant": bool(p_value < 0.05),
+                "cohens_d": round(float(cohens_d), 4),
+                "effect_size": effect_size
+            },
+            "interpretation": f"The difference is {'statistically significant' if p_value < 0.05 else 'not statistically significant'} (p={p_value:.4f}) with a {effect_size} effect size."
+        }
+        
+        await log_activity(tenant_id, user['id'], "ab_test", {"group_a": group_a_value, "group_b": group_b_value, "significant": bool(p_value < 0.05)})
+        
+        return result
     
-    # Get data for group A
-    group_a_data = await db.sales_data.find(
-        {"tenant_id": tenant_id, group_a_field: group_a_value},
-        {"_id": 0, metric: 1}
-    ).to_list(10000)
-    
-    # Get data for group B
-    group_b_data = await db.sales_data.find(
-        {"tenant_id": tenant_id, group_b_field: group_b_value},
-        {"_id": 0, metric: 1}
-    ).to_list(10000)
-    
-    if len(group_a_data) < 10 or len(group_b_data) < 10:
-        raise HTTPException(status_code=400, detail="Not enough data in one or both groups (minimum 10 records each)")
-    
-    group_a_values = [d[metric] for d in group_a_data if d.get(metric) is not None]
-    group_b_values = [d[metric] for d in group_b_data if d.get(metric) is not None]
-    
-    # T-Test
-    t_stat, p_value = stats.ttest_ind(group_a_values, group_b_values)
-    
-    # Cohen's d
-    n1, n2 = len(group_a_values), len(group_b_values)
-    var1, var2 = np.var(group_a_values, ddof=1), np.var(group_b_values, ddof=1)
-    pooled_std = np.sqrt(((n1-1)*var1 + (n2-1)*var2) / (n1+n2-2))
-    cohens_d = (np.mean(group_a_values) - np.mean(group_b_values)) / pooled_std if pooled_std > 0 else 0
-    
-    # Effect size interpretation
-    if abs(cohens_d) < 0.2:
-        effect_size = "small"
-    elif abs(cohens_d) < 0.8:
-        effect_size = "medium"
-    else:
-        effect_size = "large"
-    
-    result = {
-        "group_a": {
-            "name": f"{group_a_field}: {group_a_value}",
-            "count": len(group_a_values),
-            "mean": round(float(np.mean(group_a_values)), 2),
-            "std": round(float(np.std(group_a_values)), 2)
-        },
-        "group_b": {
-            "name": f"{group_b_field}: {group_b_value}",
-            "count": len(group_b_values),
-            "mean": round(float(np.mean(group_b_values)), 2),
-            "std": round(float(np.std(group_b_values)), 2)
-        },
-        "test_results": {
-            "t_statistic": round(float(t_stat), 4),
-            "p_value": round(float(p_value), 6),
-            "significant": bool(p_value < 0.05),
-            "cohens_d": round(float(cohens_d), 4),
-            "effect_size": effect_size
-        },
-        "interpretation": f"The difference is {'statistically significant' if p_value < 0.05 else 'not statistically significant'} (p={p_value:.4f}) with a {effect_size} effect size."
-    }
-    
-    await log_activity(tenant_id, user['id'], "ab_test", {"group_a": group_a_value, "group_b": group_b_value, "significant": bool(p_value < 0.05)})
-    
-    return result
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"A/B test error: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Test failed: {str(e)}")
 
 # ============== REPORTS ==============
 
@@ -3318,88 +3346,99 @@ async def generate_report(
 
 @api_router.get("/tenant/{tenant_id}/reports/download/{format}")
 async def download_report(tenant_id: str, format: str, user: dict = Depends(get_current_user)):
-    """Download report as PDF or CSV"""
+    """Download report as PDF, CSV or Excel"""
     await verify_tenant_access(user, tenant_id)
     
-    tenant = await db.tenants.find_one({"id": tenant_id}, {"_id": 0})
-    company_name = tenant.get("company_name", "Company") if tenant else "Company"
-    
-    sales = await db.sales_data.find({"tenant_id": tenant_id}, {"_id": 0, "tenant_id": 0, "uploaded_by": 0, "uploaded_at": 0, "id": 0}).to_list(10000)
-    
-    await log_activity(tenant_id, user['id'], "report_download", {"format": format})
-    
-    if format == "pdf":
-        buffer = io.BytesIO()
-        doc = SimpleDocTemplate(buffer, pagesize=A4)
-        styles = getSampleStyleSheet()
-        elements = []
+    try:
+        tenant = await db.tenants.find_one({"id": tenant_id}, {"_id": 0})
+        company_name = tenant.get("company_name", "Company") if tenant else "Company"
         
-        elements.append(Paragraph(f"Sales Report - {company_name}", styles['Title']))
-        elements.append(Paragraph(f"Registration: {tenant.get('registration_no', 'N/A')}", styles['Normal']))
-        elements.append(Paragraph(f"Generated: {datetime.now().strftime('%Y-%m-%d %H:%M')}", styles['Normal']))
-        elements.append(Spacer(1, 20))
+        # Limit data to prevent memory issues
+        sales = await db.sales_data.find(
+            {"tenant_id": tenant_id}, 
+            {"_id": 0, "tenant_id": 0, "uploaded_by": 0, "uploaded_at": 0, "id": 0}
+        ).to_list(5000)
         
-        if sales:
-            table_data = [["Region", "Brand", "Item", "Sales Qty", "Returns", "Net Sales"]]
-            for s in sales[:50]:
-                table_data.append([
-                    str(s.get("Region", "N/A"))[:15],
-                    str(s.get("Brand", "N/A"))[:15],
-                    str(s.get("ItemName", "N/A"))[:20],
-                    str(s.get("Sales_Qty", 0)),
-                    str(s.get("Returns_Q", 0)),
-                    str(s.get("Net_Sales_Qty", 0))
-                ])
+        await log_activity(tenant_id, user['id'], "report_download", {"format": format})
+        
+        if format == "pdf":
+            buffer = io.BytesIO()
+            doc = SimpleDocTemplate(buffer, pagesize=A4)
+            styles = getSampleStyleSheet()
+            elements = []
             
-            table = Table(table_data, colWidths=[70, 70, 120, 60, 60, 60])
-            table.setStyle(TableStyle([
-                ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#0ea5e9')),
-                ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke),
-                ('FONTSIZE', (0, 0), (-1, -1), 8),
-                ('GRID', (0, 0), (-1, -1), 1, colors.black)
-            ]))
-            elements.append(table)
+            elements.append(Paragraph(f"Sales Report - {company_name}", styles['Title']))
+            elements.append(Paragraph(f"Registration: {tenant.get('registration_no', 'N/A')}", styles['Normal']))
+            elements.append(Paragraph(f"Generated: {datetime.now().strftime('%Y-%m-%d %H:%M')}", styles['Normal']))
+            elements.append(Spacer(1, 20))
+            
+            if sales:
+                table_data = [["Region", "Brand", "Item", "Sales Qty", "Returns", "Net Sales"]]
+                for s in sales[:50]:
+                    table_data.append([
+                        str(s.get("Region", "N/A"))[:15],
+                        str(s.get("Brand", "N/A"))[:15],
+                        str(s.get("ItemName", "N/A"))[:20],
+                        str(s.get("Sales_Qty", 0)),
+                        str(s.get("Returns_Q", 0)),
+                        str(s.get("Net_Sales_Qty", 0))
+                    ])
+                
+                table = Table(table_data, colWidths=[70, 70, 120, 60, 60, 60])
+                table.setStyle(TableStyle([
+                    ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#0ea5e9')),
+                    ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke),
+                    ('FONTSIZE', (0, 0), (-1, -1), 8),
+                    ('GRID', (0, 0), (-1, -1), 1, colors.black)
+                ]))
+                elements.append(table)
+            
+            doc.build(elements)
+            buffer.seek(0)
+            
+            return StreamingResponse(
+                buffer,
+                media_type="application/pdf",
+                headers={"Content-Disposition": f"attachment; filename=report_{tenant_id}.pdf"}
+            )
         
-        doc.build(elements)
-        buffer.seek(0)
+        elif format == "csv":
+            if not sales:
+                sales = [{"message": "No data available"}]
+            
+            df = pd.DataFrame(sales)
+            buffer = io.StringIO()
+            df.to_csv(buffer, index=False)
+            buffer.seek(0)
+            
+            return StreamingResponse(
+                io.BytesIO(buffer.getvalue().encode()),
+                media_type="text/csv",
+                headers={"Content-Disposition": f"attachment; filename=report_{tenant_id}.csv"}
+            )
         
-        return StreamingResponse(
-            buffer,
-            media_type="application/pdf",
-            headers={"Content-Disposition": f"attachment; filename=report_{tenant_id}.pdf"}
-        )
+        elif format == "excel":
+            if not sales:
+                sales = [{"message": "No data available"}]
+            
+            df = pd.DataFrame(sales)
+            buffer = io.BytesIO()
+            df.to_excel(buffer, index=False, engine='openpyxl')
+            buffer.seek(0)
+            
+            return StreamingResponse(
+                buffer,
+                media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                headers={"Content-Disposition": f"attachment; filename=report_{tenant_id}.xlsx"}
+            )
+        
+        raise HTTPException(status_code=400, detail="Invalid format. Use pdf, csv, or excel.")
     
-    elif format == "csv":
-        if not sales:
-            sales = [{"message": "No data available"}]
-        
-        df = pd.DataFrame(sales)
-        buffer = io.StringIO()
-        df.to_csv(buffer, index=False)
-        buffer.seek(0)
-        
-        return StreamingResponse(
-            io.BytesIO(buffer.getvalue().encode()),
-            media_type="text/csv",
-            headers={"Content-Disposition": f"attachment; filename=report_{tenant_id}.csv"}
-        )
-    
-    elif format == "excel":
-        if not sales:
-            sales = [{"message": "No data available"}]
-        
-        df = pd.DataFrame(sales)
-        buffer = io.BytesIO()
-        df.to_excel(buffer, index=False, engine='openpyxl')
-        buffer.seek(0)
-        
-        return StreamingResponse(
-            buffer,
-            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            headers={"Content-Disposition": f"attachment; filename=report_{tenant_id}.xlsx"}
-        )
-    
-    raise HTTPException(status_code=400, detail="Invalid format. Use pdf, csv, or excel.")
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Report download error: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Download failed: {str(e)}")
 
 @api_router.get("/tenant/{tenant_id}/reports/scheduled")
 async def get_scheduled_reports(
@@ -3917,10 +3956,24 @@ async def get_user_profile(user: dict = Depends(get_current_user)):
     }
 
 @api_router.put("/user/profile")
-async def update_user_profile(name: str, user: dict = Depends(get_current_user)):
+async def update_user_profile(
+    name: str = Query(None), 
+    language: str = Query(None),
+    user: dict = Depends(get_current_user)
+):
     """Update user profile"""
-    await db.users.update_one({"id": user["id"]}, {"$set": {"name": name}})
-    return {"message": "Profile updated"}
+    update_data = {}
+    if name:
+        update_data["name"] = name
+    if language:
+        update_data["language"] = language
+    
+    if update_data:
+        await db.users.update_one({"id": user["id"]}, {"$set": update_data})
+    
+    # Return updated user info
+    updated_user = await db.users.find_one({"id": user["id"]}, {"_id": 0, "public_key": 0})
+    return {"message": "Profile updated", "user": updated_user}
 
 @api_router.get("/tenant/{tenant_id}/users")
 async def get_tenant_users(tenant_id: str, user: dict = Depends(get_current_user)):
