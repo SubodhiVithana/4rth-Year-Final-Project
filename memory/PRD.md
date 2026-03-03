@@ -3,9 +3,20 @@
 ## Overview
 B2B Intellica is a Federated Business Intelligence (BI) platform for Sri Lankan manufacturers with ML-powered analytics, privacy-preserving features, experiment tracking, and comprehensive reporting.
 
-## Version: 2.3.0 - Bug Fixes & Test Data
+## Version: 2.4.0 - Combo Engine Popup Feature
 
 ## Latest Updates (Mar 3, 2026)
+- **NEW: Combo Engine Bundle Details Popup**:
+  - Added detailed popup modal when clicking association rules in Combo Engine
+  - Popup displays: Bundle Summary, Support/Confidence/Lift metrics, Transaction count
+  - Shows Top 5 dealers purchasing the bundle with order counts
+  - Shows Top regions where bundle is popular
+  - Includes Monthly trend chart (dual-axis: transactions bar + value line)
+  - AI-generated business recommendation for cross-selling strategy
+  - Clickable table rows and top bundle cards open the popup
+  - New backend endpoint: `/api/tenant/{tenant_id}/combo-engine/bundle-details`
+
+## Previous Updates (Mar 3, 2026)
 - **Bug Fixes**:
   - Fixed "Sales by Brand" showing "No brand data available" - aligned field names between backend/frontend
   - Fixed Settings page "Save Changes" to properly update name and language
