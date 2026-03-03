@@ -15,10 +15,10 @@ import { useI18n } from '../../lib/i18n';
 
 const API = `${import.meta.env.VITE_BACKEND_URL}/api`;
 
-// Increased chunk size: 10MB for faster uploads
-const CHUNK_SIZE = 10 * 1024 * 1024;
-// Number of parallel chunk uploads
-const PARALLEL_UPLOADS = 3;
+// Increased chunk size: 20MB for faster uploads
+const CHUNK_SIZE = 20 * 1024 * 1024;
+// Number of parallel chunk uploads - increased to 6 for speed
+const PARALLEL_UPLOADS = 6;
 
 export default function DataUpload() {
   const { tenantId } = useParams();
