@@ -6,8 +6,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Avatar, AvatarFallback } from '../components/ui/avatar';
 import { 
   LayoutDashboard, Upload, LineChart, MousePointerClick, Boxes, TestTube,
-  FileText, Globe, History, Settings, LogOut, ChevronDown, Menu, X, Building2,
-  FlaskConical
+  FileText, Globe, History, Settings, LogOut, ChevronDown, Menu, X, Building2
 } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { useI18n, languageNames } from '../lib/i18n';
@@ -17,7 +16,6 @@ const navItems = [
   { path: 'overview', label: 'Overview', icon: LayoutDashboard },
   { path: 'upload', label: 'Data Upload', icon: Upload },
   { path: 'training', label: 'Training & Forecasting', icon: LineChart },
-  { path: 'experiments', label: 'Experiment Lab', icon: FlaskConical },
   { path: 'drilldown', label: 'Drill-down Analytics', icon: MousePointerClick },
   { path: 'combo-engine', label: 'Combo Engine', icon: Boxes },
   { path: 'kpi-testing', label: 'KPI & A/B Testing', icon: TestTube },
