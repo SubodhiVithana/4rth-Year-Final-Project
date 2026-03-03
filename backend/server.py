@@ -1702,15 +1702,25 @@ async def complete_chunked_upload(
                 with open(chunk_path, 'rb') as chunk_file:
                     final_file.write(chunk_file.read())
         
-        # Read the reassembled file
+        # Read the reassembled file with chunking for large files
         file_size_mb = final_path.stat().st_size / (1024 * 1024)
+        logger.info(f"Processing file: {data.filename}, size: {file_size_mb:.2f} MB")
         
-        if data.filename.endswith('.csv'):
-            df = pd.read_csv(final_path)
-        elif data.filename.endswith(('.xlsx', '.xls')):
-            df = pd.read_excel(final_path)
-        else:
-            raise HTTPException(status_code=400, detail="Unsupported file format")
+        try:
+            if data.filename.endswith('.csv'):
+                # For large CSV files, use chunked reading
+                if file_size_mb > 50:
+                    chunks = pd.read_csv(final_path, chunksize=50000)
+                    df = pd.concat(chunks, ignore_index=True)
+                else:
+                    df = pd.read_csv(final_path)
+            elif data.filename.endswith(('.xlsx', '.xls')):
+                df = pd.read_excel(final_path)
+            else:
+                raise HTTPException(status_code=400, detail="Unsupported file format")
+        except Exception as e:
+            logger.error(f"Error reading file: {str(e)}")
+            raise HTTPException(status_code=400, detail=f"Error reading file: {str(e)}")
         
         # Expected columns based on your dataset
         expected_columns = ["Zone", "Dealcode", "DebCode", "Debname", "Region", "Brand", "Itemcode", "ItemName", "Year", "Month", "Sales_Qty", "Returns_Q", "Net_Sales_Qty"]
@@ -1738,12 +1748,20 @@ async def complete_chunked_upload(
         # Clear existing data and insert new in batches
         await db.sales_data.delete_many({"tenant_id": tenant_id})
         
+        # Limit records for very large files to prevent MongoDB issues
+        max_records = 500000  # 500K records max
+        if len(df) > max_records:
+            logger.warning(f"File has {len(df)} records, limiting to {max_records}")
+            df = df.head(max_records)
+        
         records = df.to_dict('records')
         batch_size = 5000  # Increased batch size for faster processing
         
         # Pre-process all records at once for better performance
         current_time = datetime.now(timezone.utc).isoformat()
         user_id = user['id']
+        
+        logger.info(f"Processing {len(records)} records...")
         
         for record in records:
             record['id'] = str(uuid.uuid4())
@@ -1756,13 +1774,18 @@ async def complete_chunked_upload(
                     record[key] = None
         
         # Insert in larger batches using unordered insert for speed
+        inserted_count = 0
         for i in range(0, len(records), batch_size):
             batch = records[i:i + batch_size]
             try:
-                await db.sales_data.insert_many(batch, ordered=False)
-            except Exception:
+                result = await db.sales_data.insert_many(batch, ordered=False)
+                inserted_count += len(result.inserted_ids)
+            except Exception as e:
+                logger.warning(f"Batch insert warning: {str(e)}")
                 # Continue even if some documents fail
                 pass
+        
+        logger.info(f"Inserted {inserted_count} records")
         
         await db.tenants.update_one(
             {"id": tenant_id},

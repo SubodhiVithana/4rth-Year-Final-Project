@@ -31,6 +31,7 @@ export default function AuthPortal() {
   const [showKeyDialog, setShowKeyDialog] = useState(false);
   const [loginLoading, setLoginLoading] = useState(false);
   const [loginStep, setLoginStep] = useState('credentials');
+  const [activeTab, setActiveTab] = useState('login');
   
   // Signup state
   const [signupData, setSignupData] = useState({
@@ -265,7 +266,7 @@ B2B Intellica - Privacy-Preserving BI Platform`;
             </span>
           </div>
 
-          <Tabs defaultValue="login" className="space-y-6">
+          <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
             <TabsList className="grid grid-cols-3 bg-slate-900 border border-slate-800">
               <TabsTrigger value="login" className="data-[state=active]:bg-cyan-600" data-testid="login-tab">
                 {t('login')}
