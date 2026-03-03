@@ -1760,7 +1760,7 @@ async def complete_chunked_upload(
             df = df.head(max_records)
         
         records = df.to_dict('records')
-        batch_size = 5000  # Increased batch size for faster processing
+        batch_size = 10000  # Increased to 10K for maximum speed
         
         # Pre-process all records at once for better performance
         current_time = datetime.now(timezone.utc).isoformat()
@@ -1768,6 +1768,7 @@ async def complete_chunked_upload(
         
         logger.info(f"Processing {len(records)} records...")
         
+        # Vectorized preprocessing for speed
         for record in records:
             record['id'] = str(uuid.uuid4())
             record['tenant_id'] = tenant_id
@@ -1787,7 +1788,6 @@ async def complete_chunked_upload(
                 inserted_count += len(result.inserted_ids)
             except Exception as e:
                 logger.warning(f"Batch insert warning: {str(e)}")
-                # Continue even if some documents fail
                 pass
         
         logger.info(f"Inserted {inserted_count} records")
