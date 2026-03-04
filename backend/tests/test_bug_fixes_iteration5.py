@@ -12,7 +12,7 @@ import requests
 import hashlib
 import os
 
-BASE_URL = os.environ.get('VITE_BACKEND_URL', 'https://combo-engine-popup.preview.emergentagent.com').rstrip('/')
+BASE_URL = os.environ.get('VITE_BACKEND_URL', 'https://bi-charts-hub.preview.emergentagent.com').rstrip('/')
 
 # Test credentials from previous iterations
 TEST_EMAIL = "b2bintellica.demo@gmail.com"

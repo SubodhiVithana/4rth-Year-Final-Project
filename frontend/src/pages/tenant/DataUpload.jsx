@@ -8,15 +8,15 @@ import { Alert, AlertDescription } from '../../components/ui/alert';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs';
 import { 
   Upload, FileSpreadsheet, CheckCircle, XCircle, AlertCircle, Database,
-  Loader2, Download, RefreshCw, Trash2, Layers, Zap, Clock
+  Loader2, Download, RefreshCw, Trash2, Layers, Zap, Clock, RotateCcw
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useI18n } from '../../lib/i18n';
 
 const API = `${import.meta.env.VITE_BACKEND_URL}/api`;
 
-// Chunk size: 2MB for maximum reliability on slow networks
-const CHUNK_SIZE = 2 * 1024 * 1024;
+// Chunk size: 5MB for faster uploads (balance between speed and reliability)
+const CHUNK_SIZE = 5 * 1024 * 1024;
 
 export default function DataUpload() {
   const { tenantId } = useParams();
@@ -36,6 +36,8 @@ export default function DataUpload() {
   const uploadStartTime = useRef(null);
   const bytesUploaded = useRef(0);
   const abortController = useRef(null);
+  const lastUploadSession = useRef(null); // Store session for resume capability
+  const lastFailedChunk = useRef(null); // Track failed chunk for retry
 
   // Expected columns based on user's dataset
   const expectedColumns = [
@@ -120,35 +122,48 @@ export default function DataUpload() {
     }
   };
 
-  // Sequential chunked upload for maximum reliability
-  const handleChunkedUpload = async () => {
+  // Sequential chunked upload with resume capability
+  const handleChunkedUpload = async (resumeFromChunk = 0, existingUploadId = null) => {
     const chunks = Math.ceil(file.size / CHUNK_SIZE);
     setTotalChunks(chunks);
-    setChunksUploaded(0);
-    bytesUploaded.current = 0;
+    
+    // If resuming, restore progress
+    if (resumeFromChunk > 0) {
+      setChunksUploaded(resumeFromChunk);
+      bytesUploaded.current = resumeFromChunk * CHUNK_SIZE;
+    } else {
+      setChunksUploaded(0);
+      bytesUploaded.current = 0;
+    }
     uploadStartTime.current = Date.now();
     
+    let uploadId = existingUploadId;
+    
     try {
-      // Step 1: Initialize upload session
-      setUploadStatus('Initializing upload session...');
-      setUploadProgress(2);
+      // Step 1: Initialize upload session (skip if resuming)
+      if (!uploadId) {
+        setUploadStatus('Initializing upload session...');
+        setUploadProgress(2);
+        
+        const initResponse = await axios.post(
+          `${API}/tenant/${tenantId}/upload/init`,
+          {
+            filename: file.name,
+            total_chunks: chunks,
+            total_size: file.size
+          },
+          { timeout: 60000 }
+        );
+        
+        uploadId = initResponse.data.upload_id;
+        lastUploadSession.current = { uploadId, filename: file.name, chunks };
+      }
       
-      const initResponse = await axios.post(
-        `${API}/tenant/${tenantId}/upload/init`,
-        {
-          filename: file.name,
-          total_chunks: chunks,
-          total_size: file.size
-        },
-        { timeout: 30000 }
-      );
-      
-      const uploadId = initResponse.data.upload_id;
-      setUploadStatus(`Starting upload (${chunks} chunks)...`);
+      setUploadStatus(`Uploading (${chunks} chunks)...`);
       setUploadProgress(5);
 
-      // Step 2: Upload chunks ONE BY ONE (most reliable)
-      for (let chunkIndex = 0; chunkIndex < chunks; chunkIndex++) {
+      // Step 2: Upload chunks ONE BY ONE with robust retry
+      for (let chunkIndex = resumeFromChunk; chunkIndex < chunks; chunkIndex++) {
         // Check if cancelled
         if (abortController.current?.signal.aborted) {
           throw new Error('Upload aborted');
@@ -159,24 +174,34 @@ export default function DataUpload() {
         const chunk = file.slice(start, end);
         const chunkSize = end - start;
         
-        // Retry logic for each chunk - 5 attempts with longer waits
+        // Robust retry logic - 7 attempts with exponential backoff
         let success = false;
         let lastError = null;
+        const maxRetries = 7;
         
-        for (let attempt = 1; attempt <= 5 && !success; attempt++) {
+        for (let attempt = 1; attempt <= maxRetries && !success; attempt++) {
           try {
+            // Create fresh FormData for each attempt
             const formData = new FormData();
             formData.append('file', chunk, `chunk_${chunkIndex}`);
             
-            await axios.post(
+            // Use fetch API for more reliable uploads on slow networks
+            const response = await fetch(
               `${API}/tenant/${tenantId}/upload/chunk/${uploadId}/${chunkIndex}`,
-              formData,
-              { 
-                headers: { 'Content-Type': 'multipart/form-data' },
-                timeout: 300000, // 5 minute timeout per chunk
+              {
+                method: 'POST',
+                body: formData,
+                headers: {
+                  'Authorization': `Bearer ${localStorage.getItem('b2b_token')}`
+                },
                 signal: abortController.current?.signal
               }
             );
+            
+            if (!response.ok) {
+              const errorText = await response.text();
+              throw new Error(`Server error: ${response.status} - ${errorText}`);
+            }
             
             success = true;
             
@@ -190,24 +215,35 @@ export default function DataUpload() {
             setChunksUploaded(newCount);
             const progress = 5 + Math.round((newCount / chunks) * 85);
             setUploadProgress(progress);
-            setUploadStatus(`Uploaded ${newCount}/${chunks} chunks (${speed.toFixed(1)} MB/s)`);
+            
+            // Estimate remaining time
+            const remainingBytes = file.size - bytesUploaded.current;
+            const eta = speed > 0 ? Math.ceil(remainingBytes / (speed * 1024 * 1024)) : 0;
+            const etaStr = eta > 60 ? `${Math.ceil(eta/60)}m` : `${eta}s`;
+            
+            setUploadStatus(`Uploaded ${newCount}/${chunks} chunks (${speed.toFixed(1)} MB/s) - ETA: ${etaStr}`);
             
           } catch (error) {
             lastError = error;
             console.error(`Chunk ${chunkIndex + 1} attempt ${attempt} failed:`, error.message);
-            if (attempt < 5) {
-              const waitTime = 3000 * attempt; // 3s, 6s, 9s, 12s
-              setUploadStatus(`Chunk ${chunkIndex + 1} failed. Retrying in ${waitTime/1000}s (attempt ${attempt + 1}/5)...`);
+            
+            if (attempt < maxRetries) {
+              // Exponential backoff: 2s, 4s, 8s, 16s, 32s, 64s
+              const waitTime = Math.min(2000 * Math.pow(2, attempt - 1), 64000);
+              setUploadStatus(`Chunk ${chunkIndex + 1} failed. Retrying in ${Math.ceil(waitTime/1000)}s (attempt ${attempt + 1}/${maxRetries})...`);
               await new Promise(resolve => setTimeout(resolve, waitTime));
             }
           }
         }
         
         if (!success) {
-          // Don't throw - show error and let user retry
+          // Save state for potential resume
+          lastFailedChunk.current = chunkIndex;
+          lastUploadSession.current = { uploadId, filename: file.name, chunks };
+          
           const errorMsg = lastError?.message || 'Network error';
-          setUploadStatus(`Failed at chunk ${chunkIndex + 1}/${chunks}: ${errorMsg}. Please try again.`);
-          toast.error(`Upload failed at chunk ${chunkIndex + 1}. Please try again.`);
+          setUploadStatus(`Failed at chunk ${chunkIndex + 1}/${chunks}. Click "Resume Upload" to continue.`);
+          toast.error(`Upload paused at chunk ${chunkIndex + 1}. You can resume from here.`);
           setUploading(false);
           return; // Exit without throwing
         }
@@ -223,19 +259,45 @@ export default function DataUpload() {
           upload_id: uploadId,
           filename: file.name
         },
-        { timeout: 600000 } // 10 minute timeout for processing
+        { timeout: 900000 } // 15 minute timeout for processing large files
       );
 
       setUploadProgress(100);
       setUploadResult(completeResponse.data);
       setUploadStatus('Upload complete!');
-      toast.success(`Successfully uploaded ${completeResponse.data.records_processed?.toLocaleString() || 'all'} records!`);
+      lastUploadSession.current = null;
+      lastFailedChunk.current = null;
+      toast.success(`Successfully uploaded ${completeResponse.data.total_records?.toLocaleString() || 'all'} records!`);
       
       // Auto-refresh quality data
       fetchQualityData();
       
     } catch (error) {
       throw error;
+    }
+  };
+
+  // Resume upload from failed chunk
+  const handleResumeUpload = async () => {
+    if (!lastUploadSession.current || lastFailedChunk.current === null) {
+      toast.error('No upload session to resume');
+      return;
+    }
+    
+    setUploading(true);
+    abortController.current = new AbortController();
+    
+    try {
+      await handleChunkedUpload(
+        lastFailedChunk.current,
+        lastUploadSession.current.uploadId
+      );
+    } catch (error) {
+      console.error('Resume upload error:', error);
+      toast.error('Failed to resume upload');
+    } finally {
+      setUploading(false);
+      abortController.current = null;
     }
   };
 
@@ -307,13 +369,16 @@ export default function DataUpload() {
 
   const getEstimatedTime = () => {
     if (!file) return '';
-    // Estimate based on 0.5 MB/s average speed (conservative for slow networks)
-    const estimatedSpeed = 0.5;
+    // Estimate based on 1.5 MB/s average speed for better UX
+    const estimatedSpeed = 1.5;
     const seconds = file.size / (1024 * 1024) / estimatedSpeed;
     if (seconds < 60) return `~${Math.ceil(seconds)}s`;
     if (seconds < 3600) return `~${Math.ceil(seconds / 60)}m`;
     return `~${(seconds / 3600).toFixed(1)}h`;
   };
+
+  // Check if we can resume an upload
+  const canResume = lastUploadSession.current && lastFailedChunk.current !== null && !uploading;
 
   return (
     <div className="space-y-6" data-testid="data-upload-page">
@@ -442,14 +507,28 @@ export default function DataUpload() {
 
                   {/* Upload Button */}
                   {!uploading && !uploadResult && (
-                    <Button
-                      onClick={handleUpload}
-                      className="w-full bg-cyan-600 hover:bg-cyan-500 py-6 text-lg"
-                      data-testid="upload-btn"
-                    >
-                      <Upload className="w-5 h-5 mr-2" />
-                      Upload Dataset
-                    </Button>
+                    <div className="space-y-3">
+                      <Button
+                        onClick={handleUpload}
+                        className="w-full bg-cyan-600 hover:bg-cyan-500 py-6 text-lg"
+                        data-testid="upload-btn"
+                      >
+                        <Upload className="w-5 h-5 mr-2" />
+                        Upload Dataset
+                      </Button>
+                      
+                      {/* Resume Button - shown when a previous upload failed */}
+                      {canResume && (
+                        <Button
+                          onClick={handleResumeUpload}
+                          className="w-full bg-amber-600 hover:bg-amber-500 py-4"
+                          data-testid="resume-upload-btn"
+                        >
+                          <RotateCcw className="w-5 h-5 mr-2" />
+                          Resume Upload (from chunk {lastFailedChunk.current + 1}/{totalChunks})
+                        </Button>
+                      )}
+                    </div>
                   )}
 
                   {/* Upload Result */}
@@ -459,9 +538,9 @@ export default function DataUpload() {
                       <AlertDescription className="text-emerald-300">
                         <strong>Upload successful!</strong>
                         <br />
-                        Processed {uploadResult.records_processed?.toLocaleString() || 'all'} records
-                        {uploadResult.duplicates_skipped > 0 && (
-                          <span className="text-amber-400"> ({uploadResult.duplicates_skipped} duplicates skipped)</span>
+                        Processed {(uploadResult.total_records || uploadResult.records_processed)?.toLocaleString() || 'all'} records
+                        {uploadResult.duplicates > 0 && (
+                          <span className="text-amber-400"> ({uploadResult.duplicates} duplicates detected)</span>
                         )}
                       </AlertDescription>
                     </Alert>
