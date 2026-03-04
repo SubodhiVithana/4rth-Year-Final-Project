@@ -23,8 +23,8 @@ distro==1.9.0
 dnspython==2.8.0
 ecdsa==0.19.1
 email_validator==2.2.0
-# emergentintegrations - Install separately with: pip install emergentintegrations --extra-index-url https://d33sy5i8bnduwe.cloudfront.net/simple/
-# emergentintegrations==0.1.0
+# For emergentintegrations package, install separately:
+# pip install emergentintegrations --extra-index-url https://d33sy5i8bnduwe.cloudfront.net/simple/
 et_xmlfile==2.0.0
 fastapi==0.110.1
 fastuuid==0.14.0

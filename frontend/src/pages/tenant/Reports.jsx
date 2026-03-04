@@ -563,30 +563,6 @@ export default function Reports() {
               );
             })}
           </div>
-
-          {/* Quick Download Section */}
-          <Card className="bg-slate-900 border-slate-800">
-            <CardHeader>
-              <CardTitle className="text-white text-lg">Quick Export</CardTitle>
-              <CardDescription>Download all data in your preferred format</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="flex flex-wrap gap-3">
-                <Button onClick={() => handleQuickDownload('pdf')} disabled={generating} className="bg-red-600 hover:bg-red-500">
-                  {generating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
-                  PDF Report
-                </Button>
-                <Button onClick={() => handleQuickDownload('csv')} disabled={generating} className="bg-emerald-600 hover:bg-emerald-500">
-                  {generating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
-                  CSV Export
-                </Button>
-                <Button onClick={() => handleQuickDownload('excel')} disabled={generating} className="bg-blue-600 hover:bg-blue-500">
-                  {generating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
-                  Excel Report
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
         </TabsContent>
 
         {/* Scheduled Tab */}
