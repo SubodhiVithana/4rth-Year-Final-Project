@@ -112,15 +112,6 @@ export default function LandingPage() {
                 Get Started
                 <ChevronRight className="ml-2 w-5 h-5" />
               </Button>
-              <Button 
-                size="lg"
-                variant="outline"
-                className="border-white/20 hover:border-white/50 text-white px-8 py-6 text-lg"
-                onClick={() => navigate('/auth')}
-                data-testid="hero-signup-btn"
-              >
-                Get Started
-              </Button>
             </div>
           </div>
           <div className="relative">
