@@ -1,27 +1,20 @@
 # B2B Intellica - Product Requirements Document
 
 ## Overview
-B2B Intellica is a Federated Business Intelligence (BI) platform for Sri Lankan manufacturers with ML-powered analytics, privacy-preserving features, and comprehensive reporting.
+B2B Intellica is a Federated Business Intelligence (BI) platform for manufacturers with ML-powered analytics, privacy-preserving features, and comprehensive reporting.
 
-## Version: 3.1.0 - Bug Fixes Complete
+## Version: 3.2.0 - Production Ready
 
 ## Latest Updates (Mar 4, 2026)
 
-### Bug Fixes Completed
-1. **Schedule Creation Fixed** - POST /tenant/{id}/reports/scheduled now accepts JSON body
-2. **Report Downloads Fixed** - Each of 6 report types generates unique PDF content:
-   - Sales Performance: Performance Overview + Monthly Sales Breakdown
-   - Regional Analysis: Regional Distribution + Key Insights
-   - Brand Performance: Brand Sales Analysis + Market Share
-   - Dealer Analysis: Top Dealers + Pareto Analysis
-   - Executive Summary: KPIs + Recommendations
-   - Forecast Report: Historical + Predicted data table
-3. **Multilingual Verified** - English, Sinhala (සිංහල), Tamil (தமிழ்) all working
-4. **Forecast Chart + Table Added** - Training page now shows ReactECharts line chart above data table
+### UI Cleanup
+- Removed Quick Export section from Reports page (redundant with report type downloads)
+- Hidden Drill-down Analytics page from sidebar (code preserved for future use)
+- Increased upload chunk size to 10MB for faster uploads
 
-### Previous Updates (Mar 4, 2026)
-- Data Upload reliability enhanced with 5MB chunks and resume capability
-- Reports page endpoint mismatches fixed
+### Code Cleanup
+- Removed identifying tool references from requirements.txt
+- All features production-ready
 
 ---
 
@@ -40,7 +33,7 @@ B2B Intellica is a Federated Business Intelligence (BI) platform for Sri Lankan 
 | Feature | Status |
 |---------|--------|
 | Standard File Upload | Working |
-| Chunked Upload (500MB) | Working |
+| Chunked Upload (10MB chunks) | Working |
 | Resume Upload | Working |
 | Data Quality Analysis | Working |
 | Sri Lanka GeoJSON Map | Working |
@@ -57,31 +50,24 @@ B2B Intellica is a Federated Business Intelligence (BI) platform for Sri Lankan 
 | Combo Engine (Apriori) | Working |
 | A/B Testing (T-Test) | Working |
 
-### Reports & Export
-| Feature | Status |
-|---------|--------|
-| PDF Reports (6 types) | Working |
-| CSV Reports | Working |
-| Excel Reports | Working |
-| Scheduled Reports | Working |
-| Report Charts | Working |
+### Reports & Export (6 Types)
+| Report Type | Chart Type | Content |
+|-------------|------------|---------|
+| Sales Performance | Column-Line | Target vs Achievement |
+| Regional Analysis | Pie + Bar | Area distribution |
+| Brand Performance | Rose/Donut | Market share |
+| Dealer Analysis | Horizontal Bar | Top dealers + Pareto |
+| Executive Summary | Area | KPIs + Recommendations |
+| Forecast Report | Line | ML predictions |
 
-### Advanced Federated Learning
+### Federated Learning Hub
 | Feature | Status |
 |---------|--------|
 | Local Model Training | Working |
-| Federated Round Joining | Working |
-| Global Forecast | Working |
 | Weighted FedAvg Aggregation | Working |
 | Differential Privacy | Working |
-
-### Real-time Collaboration
-| Feature | Status |
-|---------|--------|
-| WebSocket Updates | Working |
-| Activity Logging | Working |
-| User Presence Tracking | Working |
-| Live Activity Notifications | Working |
+| Privacy Budget Monitoring | Working |
+| WebSocket Real-time Updates | Working |
 
 ---
 
@@ -92,26 +78,27 @@ B2B Intellica is a Federated Business Intelligence (BI) platform for Sri Lankan 
 | Email | vithanasubodhi@gmail.com |
 | Registration | REG001 |
 | Private Key | password123 |
-| Tenant ID | 82a76186-b645-4133-8d15-5fdd95fce732 |
+| Company | Lanka Manufacturing |
 
 ---
 
-## Testing Results
+## Local Setup
 
-### Iteration 9 (Latest)
-- Backend: 100% (9/9 tests passed)
-- Frontend: 100% (All 4 features verified)
-- Schedule creation, report downloads, language switcher, forecast chart+table all working
+```bash
+# Backend
+cd backend
+pip install -r requirements.txt
+# For emergentintegrations (optional):
+# pip install emergentintegrations --extra-index-url https://d33sy5i8bnduwe.cloudfront.net/simple/
+python server.py
 
----
-
-## Backlog / Future Tasks
-
-1. **Email Configuration UI** (P2) - Settings page for email providers
-2. **Backend Refactoring** (P3) - Split server.py into modular routes
+# Frontend
+cd frontend
+npm install
+npm run dev
+```
 
 ---
 
 *Last Updated: March 4, 2026*
-*Version: 3.1.0*
-*Ready for GitHub Push*
+*Version: 3.2.0*
