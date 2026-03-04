@@ -188,8 +188,8 @@ function AppRoutes() {
         {/* Notifications */}
         <Route path="notifications" element={<Notifications />} />
         
-        {/* Federated Learning */}
-        <Route path="federated" element={<FederatedHub />} />
+        {/* Federated Learning - Hidden for now, code preserved for next session */}
+        {/* <Route path="federated" element={<FederatedHub />} /> */}
         
         {/* System */}
         <Route path="activity" element={<Activity />} />

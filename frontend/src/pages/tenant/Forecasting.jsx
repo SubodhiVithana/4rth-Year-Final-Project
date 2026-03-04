@@ -314,7 +314,7 @@ export default function Forecasting() {
           </CardContent>
         </Card>
 
-        {/* Federated Round */}
+        {/* Federated Round - Hidden for now, code preserved for next session
         <Card className="bg-neutral-900/80 border-white/5">
           <CardHeader>
             <CardTitle className="font-heading text-lg flex items-center gap-2">
@@ -358,6 +358,7 @@ export default function Forecasting() {
             </Button>
           </CardContent>
         </Card>
+        */}
       </div>
 
       {/* Forecast Chart */}
