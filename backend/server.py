@@ -3686,12 +3686,16 @@ async def get_inbox(tenant_id: str, user: dict = Depends(get_current_user)):
 
 @api_router.get("/tenant/{tenant_id}/notifications/sent")
 async def get_sent(tenant_id: str, user: dict = Depends(get_current_user)):
-    """Get sent notifications"""
+    """Get sent notifications (shows all messages sent by user)"""
     await verify_tenant_access(user, tenant_id)
     
     try:
+        # Show all sent messages, excluding those deleted by sender
         notifications = await db.notifications.find(
-            {"tenant_id": tenant_id, "sender_id": user['id']},
+            {
+                "sender_id": user['id'],
+                "deleted_by": {"$nin": [user['id']]}
+            },
             {"_id": 0}
         ).sort("created_at", -1).to_list(100)
         
@@ -3703,14 +3707,17 @@ async def get_sent(tenant_id: str, user: dict = Depends(get_current_user)):
 
 @api_router.get("/tenant/{tenant_id}/notifications/bin")
 async def get_bin(tenant_id: str, user: dict = Depends(get_current_user)):
-    """Get deleted notifications (bin) - supports cross-company messages"""
+    """Get deleted notifications (bin) - includes both sent and received messages"""
     await verify_tenant_access(user, tenant_id)
     
     try:
+        # Find messages where user deleted them (either as sender or recipient)
         notifications = await db.notifications.find(
             {
-                "recipients.user_id": user['id'],
-                "deleted_by": user['id']
+                "$or": [
+                    {"sender_id": user['id'], "deleted_by": user['id']},
+                    {"recipients.user_id": user['id'], "deleted_by": user['id']}
+                ]
             },
             {"_id": 0}
         ).sort("created_at", -1).to_list(100)
