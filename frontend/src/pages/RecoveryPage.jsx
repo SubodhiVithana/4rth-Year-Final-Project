@@ -295,10 +295,10 @@ Generated: ${new Date().toISOString()}
             )}
 
             {/* Security Note */}
-            <Alert className="mt-6 bg-orange-950/30 border-orange-500/30">
-              <AlertTriangle className="h-4 w-4 text-orange-500" />
-              <AlertDescription className="text-orange-200 text-sm">
-                {t('noEmailKey')}
+            <Alert className="mt-6 bg-sky-950/30 border-sky-500/30">
+              <AlertTriangle className="h-4 w-4 text-sky-500" />
+              <AlertDescription className="text-sky-200 text-sm">
+                OTP will be sent to your registered email address. Check your inbox and spam folder.
               </AlertDescription>
             </Alert>
           </CardContent>
