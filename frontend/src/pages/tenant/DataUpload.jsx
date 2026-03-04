@@ -99,11 +99,8 @@ export default function DataUpload() {
     abortController.current = new AbortController();
 
     try {
-      if (isChunkedUpload) {
-        await handleChunkedUpload();
-      } else {
-        await handleSimpleUpload();
-      }
+      // Always use simple upload for maximum reliability
+      await handleSimpleUpload();
     } catch (error) {
       if (error.name === 'AbortError' || error.message?.includes('aborted')) {
         toast.error('Upload cancelled');
@@ -122,6 +119,7 @@ export default function DataUpload() {
     }
   };
 
+  /* CHUNKED UPLOAD - Commented for reliability during demo
   // Sequential chunked upload with resume capability
   const handleChunkedUpload = async (resumeFromChunk = 0, existingUploadId = null) => {
     const chunks = Math.ceil(file.size / CHUNK_SIZE);
@@ -300,8 +298,9 @@ export default function DataUpload() {
       abortController.current = null;
     }
   };
+  END OF CHUNKED UPLOAD COMMENT */
 
-  // Simple upload for smaller files
+  // Simple upload for smaller files - MAIN UPLOAD METHOD
   const handleSimpleUpload = async () => {
     setUploadStatus('Uploading file...');
     
@@ -434,8 +433,7 @@ export default function DataUpload() {
                 />
                 <Upload className="w-12 h-12 mx-auto text-slate-500 mb-4" />
                 <p className="text-white text-lg mb-2">Click or drag file to upload</p>
-                <p className="text-slate-500 text-sm">CSV or Excel • Max 500MB</p>
-                <p className="text-slate-500 text-sm">Large files (20MB+) use chunked upload automatically</p>
+                <p className="text-slate-500 text-sm">CSV or Excel • Max 100MB recommended</p>
               </div>
 
               {/* Selected File Info */}
@@ -460,17 +458,6 @@ export default function DataUpload() {
                       </Button>
                     )}
                   </div>
-
-                  {/* Upload Mode Indicator */}
-                  {isChunkedUpload && (
-                    <div className="flex items-center gap-2 p-3 bg-cyan-500/10 border border-cyan-500/30 rounded-lg">
-                      <Zap className="w-5 h-5 text-cyan-500" />
-                      <span className="text-cyan-400 text-sm">
-                        <strong>Chunked upload enabled</strong> - Reliable upload for large files.
-                        <Clock className="w-4 h-4 inline ml-2" /> Estimated time: {getEstimatedTime()}
-                      </span>
-                    </div>
-                  )}
 
                   {/* Upload Progress */}
                   {uploading && (
@@ -507,28 +494,14 @@ export default function DataUpload() {
 
                   {/* Upload Button */}
                   {!uploading && !uploadResult && (
-                    <div className="space-y-3">
-                      <Button
-                        onClick={handleUpload}
-                        className="w-full bg-cyan-600 hover:bg-cyan-500 py-6 text-lg"
-                        data-testid="upload-btn"
-                      >
-                        <Upload className="w-5 h-5 mr-2" />
-                        Upload Dataset
-                      </Button>
-                      
-                      {/* Resume Button - shown when a previous upload failed */}
-                      {canResume && (
-                        <Button
-                          onClick={handleResumeUpload}
-                          className="w-full bg-amber-600 hover:bg-amber-500 py-4"
-                          data-testid="resume-upload-btn"
-                        >
-                          <RotateCcw className="w-5 h-5 mr-2" />
-                          Resume Upload (from chunk {lastFailedChunk.current + 1}/{totalChunks})
-                        </Button>
-                      )}
-                    </div>
+                    <Button
+                      onClick={handleUpload}
+                      className="w-full bg-cyan-600 hover:bg-cyan-500 py-6 text-lg"
+                      data-testid="upload-btn"
+                    >
+                      <Upload className="w-5 h-5 mr-2" />
+                      Upload Dataset
+                    </Button>
                   )}
 
                   {/* Upload Result */}
