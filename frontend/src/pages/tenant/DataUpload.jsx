@@ -22,8 +22,8 @@ const CHUNK_SIZE = 10 * 1024 * 1024;
 const CHUNK_THRESHOLD = 50 * 1024 * 1024;
 // Number of parallel uploads
 const PARALLEL_UPLOADS = 4;
-// Enable compression for CSV files
-const ENABLE_COMPRESSION = true;
+// Disable compression for now - can enable later once basic upload is stable
+const ENABLE_COMPRESSION = false;
 
 export default function DataUpload() {
   const { tenantId } = useParams();

@@ -1730,54 +1730,82 @@ async def complete_chunked_upload(
     
     upload_dir = UPLOAD_DIR / data.upload_id
     
-    # Reassemble file from chunks
-    reassembled_path = upload_dir / "reassembled_data"
-    final_path = upload_dir / data.filename
+    # Ensure upload directory exists
+    if not upload_dir.exists():
+        raise HTTPException(status_code=404, detail="Upload directory not found. Please restart upload.")
+    
+    # Use a clean filename (remove .gz if present for final file)
+    clean_filename = data.filename.replace('.gz', '') if data.filename.endswith('.gz') else data.filename
+    final_path = upload_dir / clean_filename
     
     try:
-        # First, reassemble all chunks
-        with open(reassembled_path, 'wb') as final_file:
-            for i in range(session["total_chunks"]):
-                chunk_path = upload_dir / f"chunk_{i:05d}"
-                if not chunk_path.exists():
-                    raise HTTPException(status_code=400, detail=f"Missing chunk {i}")
-                with open(chunk_path, 'rb') as chunk_file:
-                    final_file.write(chunk_file.read())
-        
         # Check if file is gzip compressed
-        is_compressed = getattr(data, 'compressed', False) or session.get('compressed', False)
+        is_compressed = data.compressed or session.get('compressed', False)
+        
+        # First, reassemble all chunks into one file
+        logger.info(f"Reassembling {session['total_chunks']} chunks...")
         
         if is_compressed:
-            # Decompress the file
+            # For compressed files: reassemble then decompress
             import gzip
+            reassembled_gz_path = upload_dir / "reassembled.gz"
+            
+            # Reassemble chunks
+            with open(reassembled_gz_path, 'wb') as gz_file:
+                for i in range(session["total_chunks"]):
+                    chunk_path = upload_dir / f"chunk_{i:05d}"
+                    if not chunk_path.exists():
+                        raise HTTPException(status_code=400, detail=f"Missing chunk {i}")
+                    with open(chunk_path, 'rb') as chunk_file:
+                        gz_file.write(chunk_file.read())
+            
+            # Decompress
             logger.info("Decompressing gzip file...")
-            with gzip.open(reassembled_path, 'rb') as f_in:
+            with gzip.open(reassembled_gz_path, 'rb') as f_in:
                 with open(final_path, 'wb') as f_out:
-                    # Read in chunks to handle large files
                     while True:
                         chunk = f_in.read(10 * 1024 * 1024)  # 10MB chunks
                         if not chunk:
                             break
                         f_out.write(chunk)
-            # Remove the compressed file
-            reassembled_path.unlink()
+            
+            # Clean up compressed file
+            try:
+                reassembled_gz_path.unlink()
+            except:
+                pass
         else:
-            # Just rename the reassembled file
-            reassembled_path.rename(final_path)
+            # For uncompressed files: reassemble directly to final path
+            with open(final_path, 'wb') as final_file:
+                for i in range(session["total_chunks"]):
+                    chunk_path = upload_dir / f"chunk_{i:05d}"
+                    if not chunk_path.exists():
+                        raise HTTPException(status_code=400, detail=f"Missing chunk {i}")
+                    with open(chunk_path, 'rb') as chunk_file:
+                        final_file.write(chunk_file.read())
+        
+        # Clean up chunk files
+        for i in range(session["total_chunks"]):
+            chunk_path = upload_dir / f"chunk_{i:05d}"
+            try:
+                if chunk_path.exists():
+                    chunk_path.unlink()
+            except:
+                pass
         
         # Read the reassembled file with chunking for large files
         file_size_mb = final_path.stat().st_size / (1024 * 1024)
-        logger.info(f"Processing file: {data.filename}, size: {file_size_mb:.2f} MB")
+        logger.info(f"Processing file: {clean_filename}, size: {file_size_mb:.2f} MB")
         
         try:
-            if data.filename.endswith('.csv'):
+            if clean_filename.endswith('.csv'):
                 # For large CSV files, use chunked reading
                 if file_size_mb > 50:
                     chunks = pd.read_csv(final_path, chunksize=50000)
                     df = pd.concat(chunks, ignore_index=True)
                 else:
                     df = pd.read_csv(final_path)
-            elif data.filename.endswith(('.xlsx', '.xls')):
+            elif clean_filename.endswith(('.xlsx', '.xls')):
                 df = pd.read_excel(final_path)
             else:
                 raise HTTPException(status_code=400, detail="Unsupported file format")
