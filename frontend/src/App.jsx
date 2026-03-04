@@ -41,6 +41,7 @@ import { I18nProvider } from "./lib/i18n.jsx";
 // Public Pages
 import LandingPage from "./pages/LandingPage";
 import AuthPortal from "./pages/AuthPortal";
+import RecoveryPage from "./pages/RecoveryPage";
 
 // Hub Pages (Authenticated)
 import NetworkHub from "./pages/NetworkHub";
@@ -152,6 +153,7 @@ function AppRoutes() {
       
       {/* Authentication portal - login, signup, password recovery */}
       <Route path="/auth" element={<PublicRoute><AuthPortal /></PublicRoute>} />
+      <Route path="/recovery" element={<PublicRoute><RecoveryPage /></PublicRoute>} />
       
       {/* ========== PROTECTED ROUTES ========== */}
       {/* Network Hub - overview of all tenants and global analytics */}

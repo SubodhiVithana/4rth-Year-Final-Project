@@ -15,7 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { 
   Inbox, Send, PenSquare, Trash2, Loader2, Mail, MailOpen, 
   RefreshCw, ArrowLeft, Download, Reply, Shield, Boxes,
-  MessageSquare, Lock, Clock, User, ChevronRight, RotateCcw, X
+  MessageSquare, Lock, Clock, User, ChevronRight, RotateCcw, X, Building
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { jsPDF } from 'jspdf';
@@ -76,10 +76,18 @@ export default function Notifications() {
 
   const fetchUsers = async () => {
     try {
-      const response = await axios.get(`${API}/tenant/${tenantId}/users`);
+      // Fetch all companies/users across the platform
+      const response = await axios.get(`${API}/tenant/${tenantId}/all-companies`);
       setUsers(response.data.users || []);
     } catch (error) {
       console.error('Failed to fetch users');
+      // Fallback to tenant users if all-companies fails
+      try {
+        const fallbackRes = await axios.get(`${API}/tenant/${tenantId}/users`);
+        setUsers(fallbackRes.data.users || []);
+      } catch (e) {
+        console.error('Fallback also failed');
+      }
     }
   };
 
@@ -440,9 +448,9 @@ export default function Notifications() {
                 {/* Selected Recipients Tags */}
                 {composeData.recipients.length > 0 && (
                   <div className="flex flex-wrap gap-2 p-2 bg-slate-800/50 rounded-lg border border-slate-700">
-                    {composeData.recipients.length === users.length ? (
+                    {composeData.recipients.length === users.length && users.length > 0 ? (
                       <Badge className="bg-cyan-600 text-white">
-                        All Team Members ({users.length})
+                        All Companies ({users.length})
                         <X 
                           className="w-3 h-3 ml-1 cursor-pointer" 
                           onClick={() => setComposeData({ ...composeData, recipients: [] })}
@@ -453,7 +461,7 @@ export default function Notifications() {
                         const user = users.find(u => u.id === rid);
                         return user ? (
                           <Badge key={rid} variant="secondary" className="bg-slate-700 text-white">
-                            {user.name || user.email?.split('@')[0]}
+                            {user.company_name || user.name || user.email?.split('@')[0]}
                             <X 
                               className="w-3 h-3 ml-1 cursor-pointer hover:text-red-400" 
                               onClick={() => toggleRecipient(rid)}
@@ -465,10 +473,10 @@ export default function Notifications() {
                   </div>
                 )}
                 
-                {/* User Selection List */}
-                <div className="max-h-40 overflow-y-auto bg-slate-800 rounded-lg p-2 space-y-1 border border-slate-700">
+                {/* Company/User Selection List */}
+                <div className="max-h-48 overflow-y-auto bg-slate-800 rounded-lg p-2 space-y-1 border border-slate-700">
                   {users.length === 0 ? (
-                    <p className="text-slate-500 text-sm text-center py-4">No team members found</p>
+                    <p className="text-slate-500 text-sm text-center py-4">No registered companies found</p>
                   ) : (
                     users.map((user) => (
                       <div 
@@ -484,17 +492,17 @@ export default function Notifications() {
                           checked={composeData.recipients.includes(user.id)}
                           className="border-slate-600"
                         />
-                        <User className="w-4 h-4 text-slate-500" />
+                        <Building className="w-4 h-4 text-cyan-500" />
                         <div className="flex-1 min-w-0">
-                          <p className="text-white text-sm truncate">{user.name || user.email}</p>
-                          <p className="text-slate-500 text-xs">{user.registration_no} • {user.role || 'Member'}</p>
+                          <p className="text-white text-sm font-medium truncate">{user.company_name || 'Unknown Company'}</p>
+                          <p className="text-slate-400 text-xs truncate">{user.name || user.email} • {user.registration_no || 'N/A'}</p>
                         </div>
                       </div>
                     ))
                   )}
                 </div>
                 <p className="text-xs text-slate-500">
-                  {composeData.recipients.length} of {users.length} selected
+                  {composeData.recipients.length} of {users.length} companies selected
                 </p>
               </div>
 
