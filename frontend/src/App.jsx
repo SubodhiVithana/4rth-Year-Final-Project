@@ -168,7 +168,7 @@ function AppRoutes() {
         
         {/* Core Analytics */}
         <Route path="overview" element={<Overview />} />
-        <Route path="drilldown" element={<Drilldown />} />
+        {/* <Route path="drilldown" element={<Drilldown />} /> */} {/* Hidden - code preserved */}
         
         {/* Data Management */}
         <Route path="upload" element={<DataUpload />} />

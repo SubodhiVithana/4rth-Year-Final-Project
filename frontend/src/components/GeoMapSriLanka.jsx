@@ -65,9 +65,11 @@ export function GeoMapSriLanka({ tenantId, regionalData, onRegionClick, height =
     if (params.name) {
       if (onRegionClick) {
         onRegionClick({ name: params.name });
-      } else if (tenantId) {
-        navigate(`/tenant/${tenantId}/drilldown?region=${params.name}`);
       }
+      // Drilldown navigation disabled - page hidden
+      // else if (tenantId) {
+      //   navigate(`/tenant/${tenantId}/drilldown?region=${params.name}`);
+      // }
     }
   };
 
@@ -75,7 +77,7 @@ export function GeoMapSriLanka({ tenantId, regionalData, onRegionClick, height =
     backgroundColor: 'transparent',
     title: {
       text: 'Sri Lanka Regional Sales',
-      subtext: 'Click any region to drill down',
+      subtext: 'Hover over regions to see sales data',
       left: 'center',
       textStyle: { color: '#fff', fontFamily: 'Barlow Condensed', fontSize: 18, fontWeight: 'bold' },
       subtextStyle: { color: '#a1a1aa', fontSize: 12 }

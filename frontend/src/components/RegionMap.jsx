@@ -21,9 +21,11 @@ export function RegionMap({ tenantId, regionalData, onRegionClick }) {
   const handleRegionClick = (region) => {
     if (onRegionClick) {
       onRegionClick(region);
-    } else if (tenantId) {
-      navigate(`/tenant/${tenantId}/drilldown?region=${region.name}`);
     }
+    // Drilldown navigation disabled - page hidden
+    // else if (tenantId) {
+    //   navigate(`/tenant/${tenantId}/drilldown?region=${region.name}`);
+    // }
   };
 
   // Match regional data with region cards
@@ -41,7 +43,7 @@ export function RegionMap({ tenantId, regionalData, onRegionClick }) {
         <MapPin className="w-5 h-5 text-sky-500" />
         <h3 className="font-heading text-lg font-bold text-white">Sri Lanka Regional Sales</h3>
         <Badge variant="outline" className="border-sky-500/50 text-sky-400 ml-auto">
-          Click to drill down
+          Regional Overview
         </Badge>
       </div>
 
