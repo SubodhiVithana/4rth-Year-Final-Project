@@ -12,7 +12,7 @@ import hashlib
 import secrets
 
 class B2BIntellicaAPITester:
-    def __init__(self, base_url="https://bi-charts-hub.preview.emergentagent.com/api"):
+    def __init__(self, base_url="https://bi-quality-verify.preview.emergentagent.com/api"):
         self.base_url = base_url
         self.token = None
         self.tenant_id = None

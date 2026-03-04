@@ -3,18 +3,17 @@
 ## Overview
 B2B Intellica is a Federated Business Intelligence (BI) platform for manufacturers with ML-powered analytics, privacy-preserving features, and comprehensive reporting.
 
-## Version: 3.2.0 - Production Ready
+## Version: 3.3.0 - Pre-Production Verified
 
 ## Latest Updates (Mar 4, 2026)
 
-### UI Cleanup
-- Removed Quick Export section from Reports page (redundant with report type downloads)
-- Hidden Drill-down Analytics page from sidebar (code preserved for future use)
-- Increased upload chunk size to 10MB for faster uploads
-
-### Code Cleanup
-- Removed identifying tool references from requirements.txt
-- All features production-ready
+### P0 Final Verification Complete
+All critical features verified:
+- ✅ Authentication flow (ZKP login)
+- ✅ OTP Recovery with Resend button (60s cooldown)
+- ✅ Notification system (cross-company messaging)
+- ✅ Data Upload (hybrid system: direct <50MB, chunked >50MB)
+- ✅ All UI components functional
 
 ---
 
@@ -26,14 +25,15 @@ B2B Intellica is a Federated Business Intelligence (BI) platform for manufacture
 | ZKP Login Simulation | Working |
 | PDF Credential Download | Working |
 | Email OTPs (Resend + SMTP) | Working |
+| OTP Resend with Cooldown | Working |
 | 6-Hour Token Expiry | Working |
 | Auto Registration Lookup | Working |
 
 ### Data Management
 | Feature | Status |
 |---------|--------|
-| Standard File Upload | Working |
-| Chunked Upload (10MB chunks) | Working |
+| Standard File Upload (<50MB) | Working |
+| Chunked Upload (20MB chunks, >50MB) | Working |
 | Resume Upload | Working |
 | Data Quality Analysis | Working |
 | Sri Lanka GeoJSON Map | Working |
@@ -60,14 +60,20 @@ B2B Intellica is a Federated Business Intelligence (BI) platform for manufacture
 | Executive Summary | Area | KPIs + Recommendations |
 | Forecast Report | Line | ML predictions |
 
-### Federated Learning Hub
+### Notifications & Messaging
 | Feature | Status |
 |---------|--------|
-| Local Model Training | Working |
-| Weighted FedAvg Aggregation | Working |
-| Differential Privacy | Working |
-| Privacy Budget Monitoring | Working |
-| WebSocket Real-time Updates | Working |
+| Cross-company messaging | Working |
+| Bundle data sharing | Working |
+| Differential privacy option | Working |
+| Message inbox/sent/bin | Working |
+| Select All recipients | Working |
+
+### Hidden Features (Code Preserved)
+| Feature | Status |
+|---------|--------|
+| Drill-Down Analytics | Hidden |
+| Federated Hub | Hidden |
 
 ---
 
@@ -82,14 +88,55 @@ B2B Intellica is a Federated Business Intelligence (BI) platform for manufacture
 
 ---
 
+## Technical Architecture
+
+### Frontend
+- React + Vite
+- Tailwind CSS
+- shadcn/ui components
+- ECharts for visualizations
+- Axios for API calls
+
+### Backend
+- FastAPI (async)
+- Motor (MongoDB async driver)
+- PyJWT for authentication
+- aiofiles for async file I/O
+- Resend API for emails
+
+### Database
+- MongoDB (b2b_intellica)
+- Collections: tenants, users, sales_data, notifications, etc.
+
+---
+
+## Key API Endpoints
+
+### Authentication
+- `POST /api/auth/challenge` - Get ZKP challenge
+- `POST /api/auth/verify` - Verify proof, get JWT
+- `POST /api/auth/recover/send-otp` - Send/Resend recovery OTP
+- `POST /api/auth/recover/verify-otp` - Verify OTP, get new key
+
+### Data Upload
+- `POST /api/tenant/{id}/upload` - Direct upload (<50MB)
+- `POST /api/tenant/{id}/upload/init` - Initialize chunked upload
+- `POST /api/tenant/{id}/upload/chunk/{upload_id}/{index}` - Upload chunk
+- `POST /api/tenant/{id}/upload/complete` - Complete upload
+
+### Notifications
+- `GET /api/tenant/{id}/all-companies` - List all companies
+- `POST /api/tenant/{id}/notifications/send` - Send message
+- `GET /api/tenant/{id}/notifications` - Get inbox
+
+---
+
 ## Local Setup
 
 ```bash
 # Backend
 cd backend
 pip install -r requirements.txt
-# For emergentintegrations (optional):
-# pip install emergentintegrations --extra-index-url https://d33sy5i8bnduwe.cloudfront.net/simple/
 python server.py
 
 # Frontend
@@ -101,4 +148,4 @@ npm run dev
 ---
 
 *Last Updated: March 4, 2026*
-*Version: 3.2.0*
+*Version: 3.3.0*

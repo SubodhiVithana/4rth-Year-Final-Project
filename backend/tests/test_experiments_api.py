@@ -9,7 +9,7 @@ import json
 import uuid
 
 # Get test credentials
-BASE_URL = os.environ.get('REACT_APP_BACKEND_URL', 'https://bi-charts-hub.preview.emergentagent.com').rstrip('/')
+BASE_URL = os.environ.get('REACT_APP_BACKEND_URL', 'https://bi-quality-verify.preview.emergentagent.com').rstrip('/')
 
 # Read test token and tenant ID from files
 def get_test_credentials():

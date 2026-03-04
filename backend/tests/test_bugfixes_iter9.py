@@ -9,7 +9,7 @@ import requests
 import os
 import hashlib
 
-BASE_URL = os.environ.get('VITE_BACKEND_URL', 'https://bi-charts-hub.preview.emergentagent.com').rstrip('/')
+BASE_URL = os.environ.get('VITE_BACKEND_URL', 'https://bi-quality-verify.preview.emergentagent.com').rstrip('/')
 
 # Test credentials
 TEST_EMAIL = "vithanasubodhi@gmail.com"

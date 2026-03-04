@@ -15,7 +15,7 @@ import hashlib
 import os
 
 # Base URL for API testing
-BASE_URL = os.environ.get('VITE_BACKEND_URL', 'https://bi-charts-hub.preview.emergentagent.com').rstrip('/')
+BASE_URL = os.environ.get('VITE_BACKEND_URL', 'https://bi-quality-verify.preview.emergentagent.com').rstrip('/')
 
 # Test credentials
 TEST_EMAIL = "admin@testmfg.com"
