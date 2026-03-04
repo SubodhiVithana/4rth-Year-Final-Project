@@ -165,11 +165,36 @@ export default function KPITesting() {
         doc.text(`Test Metric: ${metric.replace('_', ' ')}`, 25, y); y += 8;
         doc.text(`Group A: ${groupAField} = ${groupAValue}`, 25, y); y += 8;
         doc.text(`Group B: ${groupBField} = ${groupBValue}`, 25, y); y += 8;
-        if (results.significant !== undefined) {
-          doc.text(`Statistically Significant: ${results.significant ? 'Yes' : 'No'}`, 25, y); y += 8;
+        
+        // Handle nested test_results structure from API
+        const testResults = results.test_results || results;
+        if (testResults.significant !== undefined) {
+          doc.text(`Statistically Significant: ${testResults.significant ? 'Yes' : 'No'}`, 25, y); y += 8;
         }
-        if (results.p_value !== undefined) {
-          doc.text(`P-Value: ${results.p_value.toFixed(4)}`, 25, y); y += 8;
+        if (testResults.p_value !== undefined) {
+          doc.text(`P-Value: ${testResults.p_value.toFixed(4)}`, 25, y); y += 8;
+        }
+        if (testResults.effect_size) {
+          doc.text(`Effect Size: ${testResults.effect_size}`, 25, y); y += 8;
+        }
+        
+        // Add group statistics
+        if (results.group_a) {
+          doc.text(`Group A Mean: ${results.group_a.mean?.toFixed(2) || 'N/A'} (n=${results.group_a.count || 0})`, 25, y); y += 8;
+        }
+        if (results.group_b) {
+          doc.text(`Group B Mean: ${results.group_b.mean?.toFixed(2) || 'N/A'} (n=${results.group_b.count || 0})`, 25, y); y += 8;
+        }
+        
+        // Add interpretation
+        if (results.interpretation) {
+          y += 5;
+          doc.setFontSize(10);
+          const interpretLines = doc.splitTextToSize(results.interpretation, 170);
+          interpretLines.forEach((line) => {
+            doc.text(line, 25, y);
+            y += 6;
+          });
         }
       }
       

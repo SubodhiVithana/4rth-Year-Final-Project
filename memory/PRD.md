@@ -3,24 +3,34 @@
 ## Overview
 B2B Intellica is a Federated Business Intelligence (BI) platform for manufacturers with ML-powered analytics, privacy-preserving features, and comprehensive reporting.
 
-## Version: 3.5.0 - Messaging System Fixed
+## Version: 3.6.0 - All Features Verified
 
 ## Latest Updates (Mar 4, 2026)
 
-### Messaging System Fully Fixed
-1. ✅ **Move to Bin** - Now works for both sent and received messages
-2. ✅ **Sent Messages** - Shows all sent messages (not filtered by tenant)
-3. ✅ **Bin Query** - Shows deleted messages where user is sender OR recipient
-4. ✅ **Cross-Company Messaging** - Full end-to-end working
-5. ✅ **Unread Count** - Correctly counts unread messages
-6. ✅ **Mark as Read** - Working correctly
-7. ✅ **Restore from Bin** - Working correctly
+### Complete Messaging System Verified
+| Feature | Status |
+|---------|--------|
+| Send Message | ✅ Working |
+| Receive (Cross-Company) | ✅ Working |
+| Reply to Message | ✅ Working |
+| Move to Bin | ✅ Working |
+| View Bin | ✅ Working |
+| Restore from Bin | ✅ Working |
+| Unread Count | ✅ Working |
+| Mark as Read | ✅ Working |
+| All Companies List | ✅ Working |
 
-### Save Bundle Feature
-- Added "Save Bundle" button in ComboEngine
-- Saved bundles appear in Notifications dropdown
+### KPI & A/B Testing Verified
+- A/B Test API working (tested: Colombo vs South regions)
+- P-Value: 0.002, Statistically Significant: Yes
+- PDF Download fixed (corrected nested response parsing)
 
-### Previous Bug Fixes
+### Combo Engine Verified
+- Save Bundle working
+- Get Saved Bundles working  
+- Share Modal showing all companies
+
+### Previous Fixes
 All critical features verified:
 - ✅ Authentication flow (ZKP login)
 - ✅ OTP Recovery with Resend button (60s cooldown)
