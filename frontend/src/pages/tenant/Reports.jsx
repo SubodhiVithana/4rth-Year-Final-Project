@@ -129,7 +129,7 @@ export default function Reports() {
 
   const fetchSchedules = async () => {
     try {
-      const response = await axios.get(`${API}/tenant/${tenantId}/schedules`);
+      const response = await axios.get(`${API}/tenant/${tenantId}/reports/scheduled`);
       setSchedules(response.data.schedules || []);
     } catch (error) {
       console.error('Failed to fetch schedules');
@@ -224,7 +224,7 @@ export default function Reports() {
     }
     setCreating(true);
     try {
-      await axios.post(`${API}/tenant/${tenantId}/schedules`, newSchedule);
+      await axios.post(`${API}/tenant/${tenantId}/reports/scheduled`, newSchedule);
       toast.success('Schedule created!');
       setNewSchedule({ 
         name: '', 
@@ -244,7 +244,7 @@ export default function Reports() {
 
   const toggleSchedule = async (id, enabled) => {
     try {
-      await axios.put(`${API}/tenant/${tenantId}/schedules/${id}`, { enabled: !enabled });
+      await axios.put(`${API}/tenant/${tenantId}/reports/schedule/${id}`, { enabled: !enabled });
       fetchSchedules();
       toast.success(enabled ? 'Schedule disabled' : 'Schedule enabled');
     } catch (error) {
@@ -254,7 +254,7 @@ export default function Reports() {
 
   const deleteSchedule = async (id) => {
     try {
-      await axios.delete(`${API}/tenant/${tenantId}/schedules/${id}`);
+      await axios.delete(`${API}/tenant/${tenantId}/reports/schedule/${id}`);
       fetchSchedules();
       toast.success('Schedule deleted');
     } catch (error) {

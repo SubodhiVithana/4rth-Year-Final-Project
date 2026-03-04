@@ -4274,6 +4274,33 @@ async def create_scheduled_report(
     
     return {"message": "Scheduled report created", "schedule": schedule}
 
+@api_router.put("/tenant/{tenant_id}/reports/schedule/{schedule_id}")
+async def update_scheduled_report(
+    tenant_id: str,
+    schedule_id: str,
+    data: dict,
+    user: dict = Depends(get_current_user)
+):
+    """Update a scheduled report (enable/disable)"""
+    await verify_tenant_access(user, tenant_id)
+    
+    update_data = {}
+    if "enabled" in data:
+        update_data["enabled"] = data["enabled"]
+    
+    if not update_data:
+        raise HTTPException(status_code=400, detail="No valid fields to update")
+    
+    result = await db.scheduled_reports.update_one(
+        {"id": schedule_id, "tenant_id": tenant_id},
+        {"$set": update_data}
+    )
+    
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Schedule not found")
+    
+    return {"message": "Schedule updated"}
+
 @api_router.delete("/tenant/{tenant_id}/reports/schedule/{schedule_id}")
 async def delete_scheduled_report(
     tenant_id: str,
