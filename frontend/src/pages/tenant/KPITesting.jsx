@@ -111,16 +111,72 @@ export default function KPITesting() {
     }
   };
 
-  const downloadResults = () => {
-    if (!results) return;
-    const content = JSON.stringify(results, null, 2);
-    const blob = new Blob([content], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'ab_test_results.json';
-    a.click();
-    toast.success('Downloaded results');
+  const downloadResults = async () => {
+    if (!kpiData) return;
+    
+    try {
+      // Generate PDF report using jsPDF
+      const { jsPDF } = await import('jspdf');
+      const doc = new jsPDF();
+      
+      // Title
+      doc.setFontSize(20);
+      doc.setTextColor(14, 165, 233); // cyan
+      doc.text('KPI Dashboard & A/B Testing Report', 20, 20);
+      
+      // Company info
+      doc.setFontSize(10);
+      doc.setTextColor(100);
+      doc.text(`Generated: ${new Date().toLocaleString()}`, 20, 30);
+      
+      // KPIs
+      doc.setFontSize(14);
+      doc.setTextColor(0);
+      doc.text('Key Performance Indicators', 20, 45);
+      
+      doc.setFontSize(11);
+      const kpis = kpiData.kpis || {};
+      let y = 55;
+      doc.text(`Total Sales Qty: ${(kpis.total_sales || 0).toLocaleString()}`, 25, y); y += 8;
+      doc.text(`Net Sales Qty: ${(kpis.net_sales || 0).toLocaleString()}`, 25, y); y += 8;
+      doc.text(`Return Rate: ${(kpis.return_rate || 0).toFixed(2)}%`, 25, y); y += 8;
+      doc.text(`Total Records: ${(kpis.records_count || 0).toLocaleString()}`, 25, y); y += 8;
+      doc.text(`Top Region: ${kpiData.top_performers?.top_region || 'N/A'}`, 25, y); y += 8;
+      doc.text(`Top Brand: ${kpiData.top_performers?.top_brand || 'N/A'}`, 25, y); y += 15;
+      
+      // Regional Sales Table
+      doc.setFontSize(14);
+      doc.text('Regional Performance', 20, y); y += 10;
+      
+      doc.setFontSize(10);
+      const regions = kpiData.regional_breakdown || [];
+      regions.slice(0, 10).forEach((r, i) => {
+        doc.text(`${i + 1}. ${r.region}: ${(r.sales || 0).toLocaleString()}`, 25, y);
+        y += 7;
+      });
+      
+      // A/B Test Results if available
+      if (results) {
+        y += 10;
+        doc.setFontSize(14);
+        doc.text('A/B Test Results', 20, y); y += 10;
+        
+        doc.setFontSize(11);
+        doc.text(`Test Type: ${selectedTest.replace('_', ' ').toUpperCase()}`, 25, y); y += 8;
+        if (results.significant !== undefined) {
+          doc.text(`Statistically Significant: ${results.significant ? 'Yes' : 'No'}`, 25, y); y += 8;
+        }
+        if (results.p_value !== undefined) {
+          doc.text(`P-Value: ${results.p_value.toFixed(4)}`, 25, y); y += 8;
+        }
+      }
+      
+      doc.save('kpi_report.pdf');
+      toast.success('Downloaded PDF report');
+    } catch (error) {
+      console.error('PDF generation error:', error);
+      toast.error('Failed to generate PDF');
+    }
   };
 
   const kpis = kpiData?.kpis || {};
