@@ -21,7 +21,7 @@ const navItems = [
   { path: 'kpi-testing', label: 'KPI & A/B Testing', icon: TestTube },
   { path: 'reports', label: 'Reports', icon: FileText },
   { path: 'notifications', label: 'Notifications', icon: Bell },
-  { path: 'federated', label: 'Federated Hub', icon: Globe },
+  // { path: 'federated', label: 'Federated Hub', icon: Globe }, // Hidden - code preserved for next session
   { path: 'activity', label: 'Activity Log', icon: History },
   { path: 'settings', label: 'Settings', icon: Settings },
 ];
