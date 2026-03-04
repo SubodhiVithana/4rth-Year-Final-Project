@@ -3,7 +3,7 @@ import { Button } from '../components/ui/button';
 import { Card, CardContent } from '../components/ui/card';
 import { 
   TrendingUp, Shield, Building2, Globe, ChevronRight, Lock, Users, 
-  BarChart3, Zap, Database, LineChart, PieChart, Play
+  BarChart3, Zap, Database, LineChart, PieChart
 } from 'lucide-react';
 import { useI18n } from '../lib/i18n';
 
@@ -119,13 +119,10 @@ export default function LandingPage() {
                 onClick={() => navigate('/auth')}
                 data-testid="hero-signup-btn"
               >
-                <Play className="mr-2 w-5 h-5" />
-                Watch Demo
+                Get Started
               </Button>
             </div>
           </div>
-
-          {/* Right: Hero Illustration */}
           <div className="relative">
             <div className="bg-gradient-to-br from-slate-900 to-slate-800 rounded-2xl p-8 border border-slate-700">
               <div className="grid grid-cols-2 gap-4">
