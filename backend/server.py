@@ -3503,6 +3503,63 @@ def generate_bundle_recommendation(antecedent, consequent, transaction_count, to
     return " | ".join(recommendations)
 
 
+# ============== SAVED BUNDLES ==============
+
+@api_router.get("/tenant/{tenant_id}/combo-engine/saved-bundles")
+async def get_saved_bundles(tenant_id: str, user: dict = Depends(get_current_user)):
+    """Get saved product bundles for sharing"""
+    await verify_tenant_access(user, tenant_id)
+    
+    try:
+        bundles = await db.saved_bundles.find(
+            {"tenant_id": tenant_id},
+            {"_id": 0}
+        ).sort("created_at", -1).to_list(50)
+        
+        return {"bundles": bundles}
+    except Exception as e:
+        logger.error(f"Get saved bundles error: {str(e)}")
+        return {"bundles": []}
+
+
+@api_router.post("/tenant/{tenant_id}/combo-engine/save-bundle")
+async def save_bundle(tenant_id: str, data: dict, user: dict = Depends(get_current_user)):
+    """Save a product bundle for later sharing"""
+    await verify_tenant_access(user, tenant_id)
+    
+    try:
+        bundle = {
+            "id": str(uuid.uuid4()),
+            "tenant_id": tenant_id,
+            "user_id": user['id'],
+            "antecedent": data.get('antecedent', []),
+            "consequent": data.get('consequent', []),
+            "metrics": data.get('metrics', {}),
+            "recommendation": data.get('recommendation'),
+            "created_at": datetime.now(timezone.utc).isoformat()
+        }
+        
+        await db.saved_bundles.insert_one(bundle.copy())
+        
+        return {"message": "Bundle saved", "id": bundle['id']}
+    except Exception as e:
+        logger.error(f"Save bundle error: {str(e)}")
+        raise HTTPException(status_code=500, detail="Failed to save bundle")
+
+
+@api_router.delete("/tenant/{tenant_id}/combo-engine/saved-bundles/{bundle_id}")
+async def delete_saved_bundle(tenant_id: str, bundle_id: str, user: dict = Depends(get_current_user)):
+    """Delete a saved bundle"""
+    await verify_tenant_access(user, tenant_id)
+    
+    try:
+        await db.saved_bundles.delete_one({"id": bundle_id, "tenant_id": tenant_id})
+        return {"message": "Bundle deleted"}
+    except Exception as e:
+        logger.error(f"Delete bundle error: {str(e)}")
+        raise HTTPException(status_code=500, detail="Failed to delete bundle")
+
+
 # ============== KPI & A/B TESTING ==============
 
 @api_router.post("/tenant/{tenant_id}/ab-test")
@@ -3601,13 +3658,13 @@ async def run_ab_test(
 
 @api_router.get("/tenant/{tenant_id}/notifications")
 async def get_inbox(tenant_id: str, user: dict = Depends(get_current_user)):
-    """Get received notifications (inbox)"""
+    """Get received notifications (inbox) - supports cross-company messages"""
     await verify_tenant_access(user, tenant_id)
     
     try:
+        # Find notifications where current user is a recipient (regardless of sender's tenant)
         notifications = await db.notifications.find(
             {
-                "tenant_id": tenant_id,
                 "recipients.user_id": user['id'],
                 "deleted_by": {"$nin": [user['id']]}
             },
@@ -3646,13 +3703,12 @@ async def get_sent(tenant_id: str, user: dict = Depends(get_current_user)):
 
 @api_router.get("/tenant/{tenant_id}/notifications/bin")
 async def get_bin(tenant_id: str, user: dict = Depends(get_current_user)):
-    """Get deleted notifications (bin)"""
+    """Get deleted notifications (bin) - supports cross-company messages"""
     await verify_tenant_access(user, tenant_id)
     
     try:
         notifications = await db.notifications.find(
             {
-                "tenant_id": tenant_id,
                 "recipients.user_id": user['id'],
                 "deleted_by": user['id']
             },
@@ -3667,12 +3723,11 @@ async def get_bin(tenant_id: str, user: dict = Depends(get_current_user)):
 
 @api_router.get("/tenant/{tenant_id}/notifications/unread-count")
 async def get_unread_count(tenant_id: str, user: dict = Depends(get_current_user)):
-    """Get unread notification count for badge"""
+    """Get unread notification count for badge - supports cross-company messages"""
     await verify_tenant_access(user, tenant_id)
     
     try:
         count = await db.notifications.count_documents({
-            "tenant_id": tenant_id,
             "recipients": {
                 "$elemMatch": {
                     "user_id": user['id'],

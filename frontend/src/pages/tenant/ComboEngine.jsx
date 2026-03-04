@@ -45,6 +45,7 @@ export default function ComboEngine() {
   const [users, setUsers] = useState([]);
   const [loadingUsers, setLoadingUsers] = useState(false);
   const [sending, setSending] = useState(false);
+  const [savingBundle, setSavingBundle] = useState(false);
   
   // DP Settings
   const [epsilon, setEpsilon] = useState(1.0);
@@ -58,10 +59,18 @@ export default function ComboEngine() {
   const fetchUsers = async () => {
     setLoadingUsers(true);
     try {
-      const response = await axios.get(`${API}/tenant/${tenantId}/users`);
+      // Fetch all companies across the platform for cross-company sharing
+      const response = await axios.get(`${API}/tenant/${tenantId}/all-companies`);
       setUsers(response.data.users || []);
     } catch (error) {
       console.error('Failed to fetch users');
+      // Fallback to tenant users if all-companies fails
+      try {
+        const fallbackRes = await axios.get(`${API}/tenant/${tenantId}/users`);
+        setUsers(fallbackRes.data.users || []);
+      } catch (e) {
+        console.error('Fallback also failed');
+      }
     } finally {
       setLoadingUsers(false);
     }
@@ -309,6 +318,33 @@ export default function ComboEngine() {
       toast.error(error.response?.data?.detail || 'Failed to share bundle');
     } finally {
       setSending(false);
+    }
+  };
+
+  // Save bundle for later use
+  const handleSaveBundle = async () => {
+    if (!selectedBundle || !bundleDetails) return;
+    
+    setSavingBundle(true);
+    try {
+      const payload = {
+        antecedent: selectedBundle.antecedent,
+        consequent: selectedBundle.consequent,
+        metrics: {
+          support: selectedBundle.support,
+          confidence: selectedBundle.confidence,
+          lift: selectedBundle.lift,
+          transactions: bundleDetails.transaction_count
+        },
+        recommendation: bundleDetails.recommendation
+      };
+      
+      await axios.post(`${API}/tenant/${tenantId}/combo-engine/save-bundle`, payload);
+      toast.success('Bundle saved! You can now share it from Notifications.');
+    } catch (error) {
+      toast.error(error.response?.data?.detail || 'Failed to save bundle');
+    } finally {
+      setSavingBundle(false);
     }
   };
 
@@ -714,24 +750,36 @@ export default function ComboEngine() {
               </div>
 
               {/* Action Buttons */}
-              <div className="flex gap-3 pt-4 border-t border-slate-700">
+              <div className="flex flex-wrap gap-3 pt-4 border-t border-slate-700">
                 <Button
                   onClick={downloadBundlePDF}
-                  className="flex-1 bg-red-600 hover:bg-red-500"
+                  className="flex-1 min-w-[120px] bg-red-600 hover:bg-red-500"
                 >
                   <FileText className="w-4 h-4 mr-2" />
                   Download PDF
                 </Button>
                 <Button
+                  onClick={handleSaveBundle}
+                  disabled={savingBundle}
+                  className="flex-1 min-w-[120px] bg-emerald-600 hover:bg-emerald-500"
+                >
+                  {savingBundle ? (
+                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                  ) : (
+                    <Download className="w-4 h-4 mr-2" />
+                  )}
+                  Save Bundle
+                </Button>
+                <Button
                   onClick={() => openShareModal(true)}
-                  className="flex-1 bg-purple-600 hover:bg-purple-500"
+                  className="flex-1 min-w-[120px] bg-purple-600 hover:bg-purple-500"
                 >
                   <Shield className="w-4 h-4 mr-2" />
-                  Add DP
+                  Share with DP
                 </Button>
                 <Button
                   onClick={() => openShareModal(false)}
-                  className="flex-1 bg-cyan-600 hover:bg-cyan-500"
+                  className="flex-1 min-w-[120px] bg-cyan-600 hover:bg-cyan-500"
                 >
                   <Share2 className="w-4 h-4 mr-2" />
                   Share

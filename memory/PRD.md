@@ -3,9 +3,15 @@
 ## Overview
 B2B Intellica is a Federated Business Intelligence (BI) platform for manufacturers with ML-powered analytics, privacy-preserving features, and comprehensive reporting.
 
-## Version: 3.3.0 - Pre-Production Verified
+## Version: 3.4.0 - Bug Fixes Applied
 
 ## Latest Updates (Mar 4, 2026)
+
+### Bug Fixes Applied
+1. ✅ **ComboEngine Share Modal** - Now shows all companies across platform (not just same tenant)
+2. ✅ **Cross-Company Messaging** - Messages are now received by recipients from different companies
+3. ✅ **KPI PDF Download** - Fixed undefined variable error
+4. ✅ **Save Bundle Feature** - Added ability to save bundles for later sharing
 
 ### P0 Final Verification Complete
 All critical features verified:

@@ -162,7 +162,9 @@ export default function KPITesting() {
         doc.text('A/B Test Results', 20, y); y += 10;
         
         doc.setFontSize(11);
-        doc.text(`Test Type: ${selectedTest.replace('_', ' ').toUpperCase()}`, 25, y); y += 8;
+        doc.text(`Test Metric: ${metric.replace('_', ' ')}`, 25, y); y += 8;
+        doc.text(`Group A: ${groupAField} = ${groupAValue}`, 25, y); y += 8;
+        doc.text(`Group B: ${groupBField} = ${groupBValue}`, 25, y); y += 8;
         if (results.significant !== undefined) {
           doc.text(`Statistically Significant: ${results.significant ? 'Yes' : 'No'}`, 25, y); y += 8;
         }
