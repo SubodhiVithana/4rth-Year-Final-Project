@@ -26,9 +26,18 @@ export default function RecoveryPage() {
   const [showKeyDialog, setShowKeyDialog] = useState(false);
   const [copied, setCopied] = useState(false);
   const [demoOtp, setDemoOtp] = useState('');
+  const [resendCooldown, setResendCooldown] = useState(0);
+
+  // Cooldown timer for resend OTP
+  useState(() => {
+    if (resendCooldown > 0) {
+      const timer = setTimeout(() => setResendCooldown(resendCooldown - 1), 1000);
+      return () => clearTimeout(timer);
+    }
+  }, [resendCooldown]);
 
   const handleSendOtp = async (e) => {
-    e.preventDefault();
+    if (e) e.preventDefault();
     if (!email) {
       toast.error('Please enter your email');
       return;
@@ -39,9 +48,27 @@ export default function RecoveryPage() {
       const response = await axios.post(`${API}/auth/recover/send-otp`, { email });
       setDemoOtp(response.data.otp_for_demo); // For demo purposes
       setStep(2);
+      setResendCooldown(60); // Start 60 second cooldown
       toast.success('OTP sent to your email');
     } catch (error) {
       toast.error(error.response?.data?.detail || 'Failed to send OTP');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleResendOtp = async () => {
+    if (resendCooldown > 0) return;
+    
+    setLoading(true);
+    try {
+      const response = await axios.post(`${API}/auth/recover/send-otp`, { email });
+      setDemoOtp(response.data.otp_for_demo);
+      setResendCooldown(60); // Reset cooldown
+      setOtp(''); // Clear old OTP
+      toast.success('New OTP sent to your email');
+    } catch (error) {
+      toast.error(error.response?.data?.detail || 'Failed to resend OTP');
     } finally {
       setLoading(false);
     }
@@ -247,6 +274,22 @@ Generated: ${new Date().toISOString()}
                   onClick={() => setStep(1)}
                 >
                   Use different email
+                </Button>
+
+                {/* Resend OTP Button */}
+                <Button 
+                  variant="outline"
+                  className="w-full border-sky-500/30 text-sky-400 hover:bg-sky-500/10"
+                  onClick={handleResendOtp}
+                  disabled={loading || resendCooldown > 0}
+                  data-testid="resend-otp-btn"
+                >
+                  <Mail className="mr-2 h-4 w-4" />
+                  {resendCooldown > 0 ? (
+                    `Resend OTP in ${resendCooldown}s`
+                  ) : (
+                    'Resend OTP'
+                  )}
                 </Button>
               </div>
             )}

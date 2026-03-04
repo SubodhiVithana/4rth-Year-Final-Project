@@ -3813,6 +3813,47 @@ async def get_tenant_users(tenant_id: str, user: dict = Depends(get_current_user
         logger.error(f"Get users error: {str(e)}")
         return {"users": []}
 
+@api_router.get("/tenant/{tenant_id}/all-companies")
+async def get_all_companies(tenant_id: str, user: dict = Depends(get_current_user)):
+    """Get all registered companies/users across the platform for messaging"""
+    await verify_tenant_access(user, tenant_id)
+    
+    try:
+        # Get all users with their tenant info (excluding current user)
+        pipeline = [
+            {"$match": {"id": {"$ne": user['id']}}},
+            {"$lookup": {
+                "from": "tenants",
+                "localField": "tenant_id",
+                "foreignField": "id",
+                "as": "tenant"
+            }},
+            {"$unwind": {"path": "$tenant", "preserveNullAndEmptyArrays": True}},
+            {"$project": {
+                "_id": 0,
+                "id": 1,
+                "name": 1,
+                "email": 1,
+                "registration_no": 1,
+                "role": 1,
+                "tenant_id": 1,
+                "company_name": "$tenant.company_name"
+            }},
+            {"$sort": {"company_name": 1}}
+        ]
+        
+        users = await db.users.aggregate(pipeline).to_list(500)
+        
+        # Ensure company_name is not None
+        for u in users:
+            if not u.get('company_name'):
+                u['company_name'] = 'Unknown Company'
+        
+        return {"users": users, "total": len(users)}
+    except Exception as e:
+        logger.error(f"Get all companies error: {str(e)}")
+        return {"users": [], "total": 0}
+
 
 # ============== REPORTS ==============
 
