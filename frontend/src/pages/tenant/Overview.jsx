@@ -171,12 +171,12 @@ export default function Overview() {
       const handleResize = () => chartInstance.current?.resize();
       window.addEventListener('resize', handleResize);
       
-      // Handle click for drill-down
-      chartInstance.current.on('click', (params) => {
-        if (params.name) {
-          navigate(`/tenant/${tenantId}/drilldown?region=${params.name}`);
-        }
-      });
+      // Handle click for drill-down (disabled - drilldown page hidden)
+      // chartInstance.current.on('click', (params) => {
+      //   if (params.name) {
+      //     navigate(`/tenant/${tenantId}/drilldown?region=${params.name}`);
+      //   }
+      // });
       
     } catch (error) {
       console.error('Failed to initialize map:', error);
@@ -420,8 +420,8 @@ export default function Overview() {
                   {data.regional_sales.slice(0, 8).map((item, i) => (
                     <div 
                       key={i} 
-                      className="cursor-pointer hover:bg-slate-800 p-3 rounded-lg transition-colors border border-slate-800"
-                      onClick={() => navigate(`/tenant/${tenantId}/drilldown?region=${item.region}`)}
+                      className="p-3 rounded-lg transition-colors border border-slate-800 hover:bg-slate-800/50"
+                      // onClick disabled - drilldown page hidden
                     >
                       <div className="flex justify-between mb-2">
                         <span className="text-white font-medium">{item.region}</span>
@@ -456,8 +456,8 @@ export default function Overview() {
                   {data.category_sales.map((item, i) => (
                     <div 
                       key={i}
-                      className="p-4 bg-slate-800 rounded-lg cursor-pointer hover:bg-slate-700 transition-colors"
-                      onClick={() => navigate(`/tenant/${tenantId}/drilldown?brand=${item.category}`)}
+                      className="p-4 bg-slate-800 rounded-lg hover:bg-slate-700/50 transition-colors"
+                      // onClick disabled - drilldown page hidden
                     >
                       <p className="text-white font-medium truncate">{item.category}</p>
                       <p className="text-2xl font-bold text-cyan-500">{item.sales.toLocaleString()}</p>

@@ -16,7 +16,7 @@ const navItems = [
   { path: 'overview', label: 'Overview', icon: LayoutDashboard },
   { path: 'upload', label: 'Data Upload', icon: Upload },
   { path: 'training', label: 'Training & Forecasting', icon: LineChart },
-  { path: 'drilldown', label: 'Drill-down Analytics', icon: MousePointerClick },
+  // { path: 'drilldown', label: 'Drill-down Analytics', icon: MousePointerClick }, // Hidden - code preserved
   { path: 'combo-engine', label: 'Combo Engine', icon: Boxes },
   { path: 'kpi-testing', label: 'KPI & A/B Testing', icon: TestTube },
   { path: 'reports', label: 'Reports', icon: FileText },
