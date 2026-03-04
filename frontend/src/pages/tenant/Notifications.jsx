@@ -415,29 +415,87 @@ export default function Notifications() {
             <CardContent className="space-y-6">
               {/* Recipients */}
               <div className="space-y-2">
-                <Label className="text-slate-300">To</Label>
-                <div className="max-h-32 overflow-y-auto bg-slate-800 rounded-lg p-2 space-y-1">
-                  {users.map((user) => (
-                    <div 
-                      key={user.id}
-                      className={`flex items-center gap-3 p-2 rounded cursor-pointer transition-colors ${
-                        composeData.recipients.includes(user.id) 
-                          ? 'bg-cyan-600/20 border border-cyan-500/30' 
-                          : 'hover:bg-slate-700'
-                      }`}
-                      onClick={() => toggleRecipient(user.id)}
+                <div className="flex items-center justify-between">
+                  <Label className="text-slate-300">To</Label>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setComposeData({ ...composeData, recipients: users.map(u => u.id) })}
+                      className="text-cyan-400 hover:text-cyan-300 text-xs h-7"
                     >
-                      <Checkbox 
-                        checked={composeData.recipients.includes(user.id)}
-                        className="border-slate-600"
-                      />
-                      <div>
-                        <p className="text-white text-sm">{user.name || user.email}</p>
-                        <p className="text-slate-500 text-xs">{user.registration_no}</p>
-                      </div>
-                    </div>
-                  ))}
+                      Select All
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setComposeData({ ...composeData, recipients: [] })}
+                      className="text-slate-400 hover:text-slate-300 text-xs h-7"
+                    >
+                      Clear
+                    </Button>
+                  </div>
                 </div>
+                
+                {/* Selected Recipients Tags */}
+                {composeData.recipients.length > 0 && (
+                  <div className="flex flex-wrap gap-2 p-2 bg-slate-800/50 rounded-lg border border-slate-700">
+                    {composeData.recipients.length === users.length ? (
+                      <Badge className="bg-cyan-600 text-white">
+                        All Team Members ({users.length})
+                        <X 
+                          className="w-3 h-3 ml-1 cursor-pointer" 
+                          onClick={() => setComposeData({ ...composeData, recipients: [] })}
+                        />
+                      </Badge>
+                    ) : (
+                      composeData.recipients.map(rid => {
+                        const user = users.find(u => u.id === rid);
+                        return user ? (
+                          <Badge key={rid} variant="secondary" className="bg-slate-700 text-white">
+                            {user.name || user.email?.split('@')[0]}
+                            <X 
+                              className="w-3 h-3 ml-1 cursor-pointer hover:text-red-400" 
+                              onClick={() => toggleRecipient(rid)}
+                            />
+                          </Badge>
+                        ) : null;
+                      })
+                    )}
+                  </div>
+                )}
+                
+                {/* User Selection List */}
+                <div className="max-h-40 overflow-y-auto bg-slate-800 rounded-lg p-2 space-y-1 border border-slate-700">
+                  {users.length === 0 ? (
+                    <p className="text-slate-500 text-sm text-center py-4">No team members found</p>
+                  ) : (
+                    users.map((user) => (
+                      <div 
+                        key={user.id}
+                        className={`flex items-center gap-3 p-2 rounded cursor-pointer transition-colors ${
+                          composeData.recipients.includes(user.id) 
+                            ? 'bg-cyan-600/20 border border-cyan-500/30' 
+                            : 'hover:bg-slate-700'
+                        }`}
+                        onClick={() => toggleRecipient(user.id)}
+                      >
+                        <Checkbox 
+                          checked={composeData.recipients.includes(user.id)}
+                          className="border-slate-600"
+                        />
+                        <User className="w-4 h-4 text-slate-500" />
+                        <div className="flex-1 min-w-0">
+                          <p className="text-white text-sm truncate">{user.name || user.email}</p>
+                          <p className="text-slate-500 text-xs">{user.registration_no} • {user.role || 'Member'}</p>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+                <p className="text-xs text-slate-500">
+                  {composeData.recipients.length} of {users.length} selected
+                </p>
               </div>
 
               {/* Subject */}
