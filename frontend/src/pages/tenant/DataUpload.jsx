@@ -208,12 +208,11 @@ export default function DataUpload() {
       const end = Math.min(start + CHUNK_SIZE, file.size);
       const chunk = file.slice(start, end);
       
-      // Retry logic: 3 attempts per chunk
+      // Unlimited retry logic for chunks (especially for 502/504 errors)
       let success = false;
       let attempts = 0;
-      const maxAttempts = 3;
       
-      while (!success && attempts < maxAttempts) {
+      while (!success) {
         attempts++;
         try {
           const formData = new FormData();
@@ -238,26 +237,39 @@ export default function DataUpload() {
           setUploadStatus(`Uploaded chunk ${chunkIndex + 1}/${totalChunksCount}`);
           
         } catch (error) {
-          console.error(`Chunk ${chunkIndex} attempt ${attempts} failed:`, error.message);
-          if (attempts >= maxAttempts) {
-            throw new Error(`Failed to upload chunk ${chunkIndex + 1} after ${maxAttempts} attempts`);
+          // Check if user cancelled
+          if (abortController.current?.signal.aborted) {
+            throw new Error('Upload aborted');
           }
-          // Wait before retry
-          await new Promise(resolve => setTimeout(resolve, 2000 * attempts));
+          
+          console.error(`Chunk ${chunkIndex} attempt ${attempts} failed:`, error.message);
+          const isServerError = error.response?.status === 502 || error.response?.status === 504 || error.code === 'ECONNABORTED';
+          
+          if (isServerError) {
+            // Unlimited retries for server errors
+            const waitTime = Math.min(5000 * attempts, 30000); // Max 30 second wait
+            setUploadStatus(`Server busy, retrying chunk ${chunkIndex + 1}... (attempt ${attempts})`);
+            await new Promise(resolve => setTimeout(resolve, waitTime));
+          } else if (attempts >= 5) {
+            // For other errors, give up after 5 attempts
+            throw new Error(`Failed to upload chunk ${chunkIndex + 1} after ${attempts} attempts: ${error.message}`);
+          } else {
+            // Wait before retry for other errors
+            await new Promise(resolve => setTimeout(resolve, 2000 * attempts));
+          }
         }
       }
     }
 
-    // Step 3: Complete upload with retry for 502 errors
+    // Step 3: Complete upload with UNLIMITED retry for 502/504 errors
     setUploadStatus('Processing uploaded data (this may take a few minutes for large files)...');
     setUploadProgress(92);
     
     let completeSuccess = false;
     let completeAttempts = 0;
-    const maxCompleteAttempts = 3;
     let completeResponse = null;
     
-    while (!completeSuccess && completeAttempts < maxCompleteAttempts) {
+    while (!completeSuccess) {
       completeAttempts++;
       try {
         completeResponse = await axios.post(
@@ -270,15 +282,21 @@ export default function DataUpload() {
         );
         completeSuccess = true;
       } catch (error) {
+        // Check if user cancelled
+        if (abortController.current?.signal.aborted) {
+          throw new Error('Upload aborted');
+        }
+        
         console.error(`Complete attempt ${completeAttempts} failed:`, error.message);
-        if (error.response?.status === 502 || error.response?.status === 504) {
-          if (completeAttempts < maxCompleteAttempts) {
-            setUploadStatus(`Server busy, retrying... (attempt ${completeAttempts + 1}/${maxCompleteAttempts})`);
-            await new Promise(resolve => setTimeout(resolve, 5000)); // Wait 5 seconds before retry
-          } else {
-            throw new Error('Server is processing your file. Please check the Data Quality tab in a minute to verify upload.');
-          }
+        const isServerError = error.response?.status === 502 || error.response?.status === 504 || error.code === 'ECONNABORTED';
+        
+        if (isServerError) {
+          // Unlimited retries for server errors - will keep trying until success
+          const waitTime = Math.min(5000 * completeAttempts, 30000); // Max 30 second wait between retries
+          setUploadStatus(`Server busy, retrying processing... (attempt ${completeAttempts})`);
+          await new Promise(resolve => setTimeout(resolve, waitTime));
         } else {
+          // For non-server errors, throw immediately
           throw error;
         }
       }
