@@ -1612,10 +1612,13 @@ class ChunkedUploadInit(BaseModel):
     filename: str
     total_chunks: int
     total_size: int
+    original_size: Optional[int] = None
+    compressed: bool = False
 
 class ChunkedUploadComplete(BaseModel):
     upload_id: str
     filename: str
+    compressed: bool = False
 
 @api_router.post("/tenant/{tenant_id}/upload/init")
 async def init_chunked_upload(
@@ -1638,12 +1641,14 @@ async def init_chunked_upload(
         "filename": data.filename,
         "total_chunks": data.total_chunks,
         "total_size": data.total_size,
+        "original_size": data.original_size or data.total_size,
+        "compressed": data.compressed,
         "chunks_received": 0,
         "status": "in_progress",
         "created_at": datetime.now(timezone.utc).isoformat()
     })
     
-    logger.info(f"Initialized chunked upload {upload_id} for {data.filename} ({data.total_chunks} chunks)")
+    logger.info(f"Initialized chunked upload {upload_id} for {data.filename} ({data.total_chunks} chunks, compressed={data.compressed})")
     
     return {"upload_id": upload_id, "message": "Upload session initialized"}
 
@@ -1726,16 +1731,39 @@ async def complete_chunked_upload(
     upload_dir = UPLOAD_DIR / data.upload_id
     
     # Reassemble file from chunks
+    reassembled_path = upload_dir / "reassembled_data"
     final_path = upload_dir / data.filename
     
     try:
-        with open(final_path, 'wb') as final_file:
+        # First, reassemble all chunks
+        with open(reassembled_path, 'wb') as final_file:
             for i in range(session["total_chunks"]):
                 chunk_path = upload_dir / f"chunk_{i:05d}"
                 if not chunk_path.exists():
                     raise HTTPException(status_code=400, detail=f"Missing chunk {i}")
                 with open(chunk_path, 'rb') as chunk_file:
                     final_file.write(chunk_file.read())
+        
+        # Check if file is gzip compressed
+        is_compressed = getattr(data, 'compressed', False) or session.get('compressed', False)
+        
+        if is_compressed:
+            # Decompress the file
+            import gzip
+            logger.info("Decompressing gzip file...")
+            with gzip.open(reassembled_path, 'rb') as f_in:
+                with open(final_path, 'wb') as f_out:
+                    # Read in chunks to handle large files
+                    while True:
+                        chunk = f_in.read(10 * 1024 * 1024)  # 10MB chunks
+                        if not chunk:
+                            break
+                        f_out.write(chunk)
+            # Remove the compressed file
+            reassembled_path.unlink()
+        else:
+            # Just rename the reassembled file
+            reassembled_path.rename(final_path)
         
         # Read the reassembled file with chunking for large files
         file_size_mb = final_path.stat().st_size / (1024 * 1024)

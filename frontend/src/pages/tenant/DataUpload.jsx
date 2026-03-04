@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback, useRef, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
 import axios from 'axios';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
@@ -12,13 +12,18 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useI18n } from '../../lib/i18n';
+import pako from 'pako';
 
 const API = `${import.meta.env.VITE_BACKEND_URL}/api`;
 
-// Chunk size: 20MB for faster uploads with fewer requests
-const CHUNK_SIZE = 20 * 1024 * 1024;
+// Optimized chunk size: 10MB for parallel uploads
+const CHUNK_SIZE = 10 * 1024 * 1024;
 // Threshold for chunked upload: 50MB
 const CHUNK_THRESHOLD = 50 * 1024 * 1024;
+// Number of parallel uploads
+const PARALLEL_UPLOADS = 4;
+// Enable compression for CSV files
+const ENABLE_COMPRESSION = true;
 
 export default function DataUpload() {
   const { tenantId } = useParams();
@@ -33,7 +38,11 @@ export default function DataUpload() {
   const [uploadStatus, setUploadStatus] = useState('');
   const [chunksUploaded, setChunksUploaded] = useState(0);
   const [totalChunks, setTotalChunks] = useState(0);
+  const [compressionRatio, setCompressionRatio] = useState(null);
+  const [uploadSpeed, setUploadSpeed] = useState(null);
   const abortController = useRef(null);
+  const uploadStartTime = useRef(null);
+  const bytesUploaded = useRef(0);
 
   // Fetch data quality
   const fetchQualityData = async () => {
@@ -45,9 +54,140 @@ export default function DataUpload() {
     }
   };
 
-  useState(() => {
+  useEffect(() => {
     fetchQualityData();
   }, [tenantId]);
+
+  // Compress file using gzip (works great for CSV - 70-80% compression)
+  const compressFile = async (fileData) => {
+    return new Promise((resolve, reject) => {
+      try {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          try {
+            const uint8Array = new Uint8Array(e.target.result);
+            const compressed = pako.gzip(uint8Array);
+            const originalSize = uint8Array.length;
+            const compressedSize = compressed.length;
+            const ratio = ((originalSize - compressedSize) / originalSize * 100).toFixed(1);
+            setCompressionRatio(ratio);
+            resolve({ data: compressed, originalSize, compressedSize });
+          } catch (err) {
+            reject(err);
+          }
+        };
+        reader.onerror = reject;
+        reader.readAsArrayBuffer(fileData);
+      } catch (err) {
+        reject(err);
+      }
+    });
+  };
+
+  // Update upload speed
+  const updateUploadSpeed = (bytesNow) => {
+    bytesUploaded.current = bytesNow;
+    if (uploadStartTime.current) {
+      const elapsed = (Date.now() - uploadStartTime.current) / 1000;
+      if (elapsed > 0) {
+        const speed = bytesUploaded.current / elapsed;
+        setUploadSpeed(speed);
+      }
+    }
+  };
+
+  // Upload a single chunk with retry
+  const uploadChunkWithRetry = async (chunk, uploadId, chunkIndex, totalChunksCount) => {
+    let attempts = 0;
+    const maxAttempts = 10;
+    
+    while (attempts < maxAttempts) {
+      attempts++;
+      try {
+        if (abortController.current?.signal.aborted) {
+          throw new Error('Upload aborted');
+        }
+        
+        const formData = new FormData();
+        formData.append('file', chunk, `chunk_${chunkIndex}`);
+        
+        await axios.post(
+          `${API}/tenant/${tenantId}/upload/chunk/${uploadId}/${chunkIndex}`,
+          formData,
+          {
+            headers: { 'Content-Type': 'multipart/form-data' },
+            timeout: 120000,
+            signal: abortController.current?.signal
+          }
+        );
+        
+        return { success: true, chunkIndex };
+      } catch (error) {
+        if (abortController.current?.signal.aborted) {
+          throw new Error('Upload aborted');
+        }
+        
+        const isServerError = error.response?.status === 502 || 
+                              error.response?.status === 504 || 
+                              error.code === 'ECONNABORTED';
+        
+        if (isServerError && attempts < maxAttempts) {
+          const waitTime = Math.min(2000 * attempts, 15000);
+          await new Promise(resolve => setTimeout(resolve, waitTime));
+        } else if (attempts >= maxAttempts) {
+          throw new Error(`Failed chunk ${chunkIndex} after ${attempts} attempts`);
+        } else {
+          throw error;
+        }
+      }
+    }
+  };
+
+  // Parallel chunk upload with concurrency control
+  const uploadChunksInParallel = async (chunks, uploadId) => {
+    const results = [];
+    const queue = [...chunks];
+    let completed = 0;
+    const totalChunksCount = chunks.length;
+    
+    // Process chunks in batches
+    const processBatch = async () => {
+      const batch = [];
+      
+      // Take up to PARALLEL_UPLOADS chunks from queue
+      while (queue.length > 0 && batch.length < PARALLEL_UPLOADS) {
+        batch.push(queue.shift());
+      }
+      
+      if (batch.length === 0) return;
+      
+      // Upload batch in parallel
+      const batchPromises = batch.map(async ({ chunk, index }) => {
+        const result = await uploadChunkWithRetry(chunk, uploadId, index, totalChunksCount);
+        completed++;
+        
+        // Update progress
+        const progress = 5 + Math.round((completed / totalChunksCount) * 85);
+        setUploadProgress(progress);
+        setChunksUploaded(completed);
+        updateUploadSpeed(completed * CHUNK_SIZE);
+        setUploadStatus(`Uploading: ${completed}/${totalChunksCount} chunks (${PARALLEL_UPLOADS} parallel)`);
+        
+        return result;
+      });
+      
+      const batchResults = await Promise.all(batchPromises);
+      results.push(...batchResults);
+      
+      // Process next batch
+      if (queue.length > 0) {
+        await processBatch();
+      }
+    };
+    
+    await processBatch();
+    return results;
+  };
 
   const handleFileSelect = useCallback((e) => {
     const selectedFile = e.target.files?.[0];
@@ -174,13 +314,43 @@ export default function DataUpload() {
     fetchQualityData();
   };
 
-  // Chunked upload for large files (50MB+)
+  // Chunked upload for large files (50MB+) with compression and parallel uploads
   const handleChunkedUpload = async () => {
-    const totalChunksCount = Math.ceil(file.size / CHUNK_SIZE);
+    uploadStartTime.current = Date.now();
+    bytesUploaded.current = 0;
+    
+    let dataToUpload = file;
+    let isCompressed = false;
+    let originalSize = file.size;
+    
+    // Step 0: Compress CSV files (can reduce size by 70-80%)
+    if (ENABLE_COMPRESSION && (file.name.endsWith('.csv') || file.type === 'text/csv')) {
+      try {
+        setUploadStatus('Compressing file for faster upload...');
+        setUploadProgress(1);
+        
+        const compressed = await compressFile(file);
+        const blob = new Blob([compressed.data], { type: 'application/gzip' });
+        dataToUpload = new File([blob], file.name + '.gz', { type: 'application/gzip' });
+        isCompressed = true;
+        
+        const savedMB = ((compressed.originalSize - compressed.compressedSize) / 1024 / 1024).toFixed(1);
+        setUploadStatus(`Compressed: ${compressionRatio}% smaller (saved ${savedMB}MB)`);
+        toast.success(`File compressed by ${compressionRatio}% for faster upload!`);
+        
+        await new Promise(resolve => setTimeout(resolve, 500));
+      } catch (error) {
+        console.log('Compression failed, using original file:', error);
+        dataToUpload = file;
+        isCompressed = false;
+      }
+    }
+    
+    const totalChunksCount = Math.ceil(dataToUpload.size / CHUNK_SIZE);
     setTotalChunks(totalChunksCount);
     setChunksUploaded(0);
     
-    setUploadStatus(`Preparing upload (${totalChunksCount} chunks)...`);
+    setUploadStatus(`Preparing ${totalChunksCount} chunks for parallel upload...`);
     setUploadProgress(2);
 
     // Step 1: Initialize upload session
@@ -189,80 +359,29 @@ export default function DataUpload() {
       {
         filename: file.name,
         total_chunks: totalChunksCount,
-        total_size: file.size
+        total_size: dataToUpload.size,
+        original_size: originalSize,
+        compressed: isCompressed
       },
       { timeout: 30000 }
     );
     
     const uploadId = initResponse.data.upload_id;
-    setUploadStatus(`Uploading ${totalChunksCount} chunks...`);
-
-    // Step 2: Upload chunks sequentially
-    for (let chunkIndex = 0; chunkIndex < totalChunksCount; chunkIndex++) {
-      // Check for abort
-      if (abortController.current?.signal.aborted) {
-        throw new Error('Upload aborted');
-      }
-
-      const start = chunkIndex * CHUNK_SIZE;
-      const end = Math.min(start + CHUNK_SIZE, file.size);
-      const chunk = file.slice(start, end);
-      
-      // Unlimited retry logic for chunks (especially for 502/504 errors)
-      let success = false;
-      let attempts = 0;
-      
-      while (!success) {
-        attempts++;
-        try {
-          const formData = new FormData();
-          formData.append('file', chunk, `chunk_${chunkIndex}`);
-          
-          await axios.post(
-            `${API}/tenant/${tenantId}/upload/chunk/${uploadId}/${chunkIndex}`,
-            formData,
-            {
-              headers: { 'Content-Type': 'multipart/form-data' },
-              timeout: 120000, // 2 minute timeout per chunk
-              signal: abortController.current?.signal
-            }
-          );
-          
-          success = true;
-          setChunksUploaded(chunkIndex + 1);
-          
-          // Update progress
-          const progress = 5 + Math.round(((chunkIndex + 1) / totalChunksCount) * 85);
-          setUploadProgress(progress);
-          setUploadStatus(`Uploaded chunk ${chunkIndex + 1}/${totalChunksCount}`);
-          
-        } catch (error) {
-          // Check if user cancelled
-          if (abortController.current?.signal.aborted) {
-            throw new Error('Upload aborted');
-          }
-          
-          console.error(`Chunk ${chunkIndex} attempt ${attempts} failed:`, error.message);
-          const isServerError = error.response?.status === 502 || error.response?.status === 504 || error.code === 'ECONNABORTED';
-          
-          if (isServerError) {
-            // Unlimited retries for server errors
-            const waitTime = Math.min(5000 * attempts, 30000); // Max 30 second wait
-            setUploadStatus(`Server busy, retrying chunk ${chunkIndex + 1}... (attempt ${attempts})`);
-            await new Promise(resolve => setTimeout(resolve, waitTime));
-          } else if (attempts >= 5) {
-            // For other errors, give up after 5 attempts
-            throw new Error(`Failed to upload chunk ${chunkIndex + 1} after ${attempts} attempts: ${error.message}`);
-          } else {
-            // Wait before retry for other errors
-            await new Promise(resolve => setTimeout(resolve, 2000 * attempts));
-          }
-        }
-      }
+    
+    // Step 2: Prepare all chunks
+    const chunks = [];
+    for (let i = 0; i < totalChunksCount; i++) {
+      const start = i * CHUNK_SIZE;
+      const end = Math.min(start + CHUNK_SIZE, dataToUpload.size);
+      chunks.push({ chunk: dataToUpload.slice(start, end), index: i });
     }
+    
+    // Step 3: Upload chunks in parallel (4 at a time)
+    setUploadStatus(`Uploading ${totalChunksCount} chunks (${PARALLEL_UPLOADS} parallel)...`);
+    await uploadChunksInParallel(chunks, uploadId);
 
-    // Step 3: Complete upload with UNLIMITED retry for 502/504 errors
-    setUploadStatus('Processing uploaded data (this may take a few minutes for large files)...');
+    // Step 4: Complete upload with retry
+    setUploadStatus('Processing uploaded data...');
     setUploadProgress(92);
     
     let completeSuccess = false;
@@ -276,36 +395,39 @@ export default function DataUpload() {
           `${API}/tenant/${tenantId}/upload/complete`,
           {
             upload_id: uploadId,
-            filename: file.name
+            filename: file.name,
+            compressed: isCompressed
           },
-          { timeout: 900000 } // 15 minute timeout for processing large files
+          { timeout: 900000 }
         );
         completeSuccess = true;
       } catch (error) {
-        // Check if user cancelled
         if (abortController.current?.signal.aborted) {
           throw new Error('Upload aborted');
         }
         
-        console.error(`Complete attempt ${completeAttempts} failed:`, error.message);
-        const isServerError = error.response?.status === 502 || error.response?.status === 504 || error.code === 'ECONNABORTED';
+        const isServerError = error.response?.status === 502 || 
+                              error.response?.status === 504 || 
+                              error.code === 'ECONNABORTED';
         
         if (isServerError) {
-          // Unlimited retries for server errors - will keep trying until success
-          const waitTime = Math.min(5000 * completeAttempts, 30000); // Max 30 second wait between retries
-          setUploadStatus(`Server busy, retrying processing... (attempt ${completeAttempts})`);
+          const waitTime = Math.min(5000 * completeAttempts, 30000);
+          setUploadStatus(`Processing... please wait (attempt ${completeAttempts})`);
           await new Promise(resolve => setTimeout(resolve, waitTime));
         } else {
-          // For non-server errors, throw immediately
           throw error;
         }
       }
     }
 
+    // Calculate final stats
+    const elapsed = (Date.now() - uploadStartTime.current) / 1000;
+    const speedMBps = (originalSize / 1024 / 1024 / elapsed).toFixed(2);
+    
     setUploadProgress(100);
     setUploadResult(completeResponse.data);
-    setUploadStatus('Upload complete!');
-    toast.success(`Successfully uploaded ${completeResponse.data.total_records?.toLocaleString() || 'all'} records!`);
+    setUploadStatus(`Complete! ${speedMBps} MB/s average`);
+    toast.success(`Uploaded ${completeResponse.data.total_records?.toLocaleString() || 'all'} records in ${elapsed.toFixed(1)}s!`);
     fetchQualityData();
   };
 
@@ -402,7 +524,7 @@ export default function DataUpload() {
                     <div className="flex items-center gap-2 p-3 bg-cyan-500/10 border border-cyan-500/30 rounded-lg">
                       <Layers className="w-5 h-5 text-cyan-500" />
                       <span className="text-cyan-400 text-sm">
-                        Large file detected ({formatFileSize(file.size)}) - Using chunked upload for reliability
+                        Large file detected ({formatFileSize(file.size)}) - Using optimized parallel upload
                       </span>
                     </div>
                   )}
@@ -416,10 +538,18 @@ export default function DataUpload() {
                       </div>
                       <Progress value={uploadProgress} className="h-3" />
                       
-                      {/* Chunk progress for large files */}
-                      {isLargeFile && totalChunks > 0 && (
-                        <div className="flex justify-between text-xs text-slate-500">
+                      {/* Stats for large files */}
+                      {isLargeFile && (
+                        <div className="flex flex-wrap justify-between gap-2 text-xs text-slate-500">
                           <span>Chunks: {chunksUploaded}/{totalChunks}</span>
+                          {compressionRatio && (
+                            <span className="text-emerald-400">Compressed: {compressionRatio}% smaller</span>
+                          )}
+                          {uploadSpeed && (
+                            <span className="text-cyan-400">
+                              {(uploadSpeed / 1024 / 1024).toFixed(2)} MB/s
+                            </span>
+                          )}
                           <Button
                             variant="ghost"
                             size="sm"
