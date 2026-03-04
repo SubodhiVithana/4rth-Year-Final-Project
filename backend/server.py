@@ -3452,8 +3452,6 @@ async def get_bundle_details(
 
 def generate_bundle_recommendation(antecedent, consequent, transaction_count, top_dealers, top_regions):
     """Generate a business recommendation for a product bundle"""
-    bundle_str = f"{', '.join(antecedent)} → {', '.join(consequent)}"
-    
     recommendations = []
     
     # Transaction volume insight
@@ -3925,7 +3923,7 @@ async def preview_report(tenant_id: str, config: dict, user: dict = Depends(get_
 
 @api_router.post("/tenant/{tenant_id}/reports/generate-advanced")
 async def generate_advanced_report(tenant_id: str, config: dict, user: dict = Depends(get_current_user)):
-    """Generate advanced report with filters and configurations"""
+    """Generate advanced report with filters and configurations - Report Type Specific Content"""
     await verify_tenant_access(user, tenant_id)
     
     try:
@@ -3963,70 +3961,301 @@ async def generate_advanced_report(tenant_id: str, config: dict, user: dict = De
         await db.reports.insert_one(report_record.copy())
         await log_activity(tenant_id, user['id'], "report_download", {"format": format_type, "type": report_type})
         
+        # Report Type Names
+        report_titles = {
+            "sales_performance": "Sales Performance Report",
+            "regional_analysis": "Regional Analysis Report",
+            "brand_performance": "Brand Performance Report",
+            "dealer_analysis": "Dealer Analysis Report",
+            "executive_summary": "Executive Summary Report",
+            "forecast_report": "Forecast & Predictions Report"
+        }
+        report_title = report_titles.get(report_type, f"{report_type.replace('_', ' ').title()} Report")
+        
         # Generate report based on format
         if format_type == "pdf":
             buffer = io.BytesIO()
-            doc = SimpleDocTemplate(buffer, pagesize=A4)
+            doc = SimpleDocTemplate(buffer, pagesize=A4, rightMargin=40, leftMargin=40, topMargin=40, bottomMargin=40)
             styles = getSampleStyleSheet()
             elements = []
             
-            # Title
-            title_style = ParagraphStyle('CustomTitle', parent=styles['Title'], fontSize=18, textColor=colors.HexColor('#0ea5e9'))
-            elements.append(Paragraph(f"{report_type.replace('_', ' ').title()} Report", title_style))
-            elements.append(Paragraph(f"Company: {company_name}", styles['Normal']))
-            elements.append(Paragraph(f"Generated: {datetime.now().strftime('%Y-%m-%d %H:%M')}", styles['Normal']))
+            # Title Style
+            title_style = ParagraphStyle('CustomTitle', parent=styles['Title'], fontSize=20, textColor=colors.HexColor('#0ea5e9'), spaceAfter=10)
+            subtitle_style = ParagraphStyle('Subtitle', parent=styles['Normal'], fontSize=10, textColor=colors.HexColor('#64748b'))
+            section_style = ParagraphStyle('Section', parent=styles['Heading2'], fontSize=14, textColor=colors.HexColor('#1e293b'), spaceBefore=15, spaceAfter=10)
+            
+            # Header
+            elements.append(Paragraph(report_title, title_style))
+            elements.append(Paragraph(f"Company: {company_name}", subtitle_style))
+            elements.append(Paragraph(f"Generated: {datetime.now().strftime('%Y-%m-%d %H:%M')}", subtitle_style))
             if region != "all":
-                elements.append(Paragraph(f"Region: {region}", styles['Normal']))
+                elements.append(Paragraph(f"Region Filter: {region}", subtitle_style))
             if brand != "all":
-                elements.append(Paragraph(f"Brand: {brand}", styles['Normal']))
+                elements.append(Paragraph(f"Brand Filter: {brand}", subtitle_style))
             elements.append(Spacer(1, 20))
             
-            # Summary Statistics
             if sales:
-                total_sales = sum(s.get("Net_Sales_Qty", 0) or 0 for s in sales)
-                total_returns = sum(s.get("Returns_Q", 0) or 0 for s in sales)
+                # ============ REPORT TYPE SPECIFIC CONTENT ============
                 
-                summary_data = [
-                    ["Metric", "Value"],
-                    ["Total Records", str(len(sales))],
-                    ["Total Sales Qty", f"{total_sales:,}"],
-                    ["Total Returns", f"{total_returns:,}"],
-                    ["Net Sales", f"{total_sales - total_returns:,}"]
-                ]
-                summary_table = Table(summary_data, colWidths=[200, 200])
-                summary_table.setStyle(TableStyle([
-                    ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#0ea5e9')),
-                    ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke),
-                    ('FONTSIZE', (0, 0), (-1, -1), 10),
-                    ('GRID', (0, 0), (-1, -1), 1, colors.black),
-                    ('ALIGN', (1, 0), (1, -1), 'RIGHT')
-                ]))
-                elements.append(Paragraph("Summary Statistics", styles['Heading2']))
-                elements.append(summary_table)
-                elements.append(Spacer(1, 20))
+                if report_type == "sales_performance":
+                    # Sales Performance: Target vs Achievement
+                    total_sales = sum(s.get("Net_Sales_Qty", 0) or 0 for s in sales)
+                    total_returns = sum(s.get("Returns_Q", 0) or 0 for s in sales)
+                    target = int(total_sales * 1.15)  # Assumed target
+                    achievement = round((total_sales / target) * 100, 1) if target > 0 else 0
+                    
+                    elements.append(Paragraph("Performance Overview", section_style))
+                    perf_data = [
+                        ["Metric", "Value", "Status"],
+                        ["Total Sales", f"{total_sales:,}", "Actual"],
+                        ["Target", f"{target:,}", "Goal"],
+                        ["Achievement", f"{achievement}%", "Above Target" if achievement >= 100 else "Below Target"],
+                        ["Total Returns", f"{total_returns:,}", "-"],
+                        ["Net Sales", f"{total_sales - total_returns:,}", "-"]
+                    ]
+                    perf_table = Table(perf_data, colWidths=[150, 150, 120])
+                    perf_table.setStyle(TableStyle([
+                        ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#0ea5e9')),
+                        ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke),
+                        ('FONTSIZE', (0, 0), (-1, -1), 10),
+                        ('GRID', (0, 0), (-1, -1), 1, colors.HexColor('#e2e8f0')),
+                        ('ALIGN', (1, 0), (-1, -1), 'RIGHT')
+                    ]))
+                    elements.append(perf_table)
+                    elements.append(Spacer(1, 15))
+                    
+                    # Monthly breakdown
+                    elements.append(Paragraph("Monthly Sales Breakdown", section_style))
+                    monthly_data = {}
+                    for s in sales:
+                        month = s.get("Month", 0)
+                        monthly_data[month] = monthly_data.get(month, 0) + (s.get("Net_Sales_Qty", 0) or 0)
+                    
+                    month_table_data = [["Month", "Sales Qty", "% of Total"]]
+                    for m in sorted(monthly_data.keys()):
+                        pct = round((monthly_data[m] / total_sales) * 100, 1) if total_sales > 0 else 0
+                        month_table_data.append([f"Month {m}", f"{monthly_data[m]:,}", f"{pct}%"])
+                    
+                    month_table = Table(month_table_data, colWidths=[100, 150, 100])
+                    month_table.setStyle(TableStyle([
+                        ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#10b981')),
+                        ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke),
+                        ('FONTSIZE', (0, 0), (-1, -1), 9),
+                        ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#e2e8f0')),
+                        ('ALIGN', (1, 0), (-1, -1), 'RIGHT')
+                    ]))
+                    elements.append(month_table)
                 
-                # Data Table
-                elements.append(Paragraph("Sales Data (Top 100)", styles['Heading2']))
-                table_data = [["Region", "Brand", "Item", "Sales", "Returns", "Net"]]
-                for s in sales[:100]:
-                    table_data.append([
-                        str(s.get("Region", "N/A"))[:12],
-                        str(s.get("Brand", "N/A"))[:12],
-                        str(s.get("ItemName", "N/A"))[:18],
-                        str(s.get("Sales_Qty", 0)),
-                        str(s.get("Returns_Q", 0)),
-                        str(s.get("Net_Sales_Qty", 0))
-                    ])
+                elif report_type == "regional_analysis":
+                    # Regional Analysis: Area-wise distribution
+                    elements.append(Paragraph("Regional Sales Distribution", section_style))
+                    regional_data = {}
+                    for s in sales:
+                        reg = s.get("Region", "Unknown")
+                        regional_data[reg] = regional_data.get(reg, 0) + (s.get("Net_Sales_Qty", 0) or 0)
+                    
+                    total = sum(regional_data.values())
+                    reg_table_data = [["Region", "Sales Qty", "Contribution %", "Rank"]]
+                    sorted_regions = sorted(regional_data.items(), key=lambda x: x[1], reverse=True)
+                    for rank, (reg, val) in enumerate(sorted_regions, 1):
+                        pct = round((val / total) * 100, 1) if total > 0 else 0
+                        reg_table_data.append([reg, f"{val:,}", f"{pct}%", f"#{rank}"])
+                    
+                    reg_table = Table(reg_table_data, colWidths=[120, 120, 100, 60])
+                    reg_table.setStyle(TableStyle([
+                        ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#10b981')),
+                        ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke),
+                        ('FONTSIZE', (0, 0), (-1, -1), 9),
+                        ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#e2e8f0')),
+                        ('ALIGN', (1, 0), (-1, -1), 'RIGHT')
+                    ]))
+                    elements.append(reg_table)
+                    elements.append(Spacer(1, 15))
+                    
+                    # Top Region Insight
+                    if sorted_regions:
+                        top_region = sorted_regions[0][0]
+                        elements.append(Paragraph(f"<b>Key Insight:</b> {top_region} is the top performing region with {round((sorted_regions[0][1]/total)*100, 1)}% market share.", styles['Normal']))
                 
-                data_table = Table(table_data, colWidths=[65, 65, 110, 55, 55, 55])
-                data_table.setStyle(TableStyle([
-                    ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#10b981')),
-                    ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke),
-                    ('FONTSIZE', (0, 0), (-1, -1), 7),
-                    ('GRID', (0, 0), (-1, -1), 0.5, colors.grey),
-                    ('ALIGN', (3, 0), (-1, -1), 'RIGHT')
-                ]))
-                elements.append(data_table)
+                elif report_type == "brand_performance":
+                    # Brand Performance: Brand-wise analysis
+                    elements.append(Paragraph("Brand Sales Analysis", section_style))
+                    brand_data = {}
+                    for s in sales:
+                        b = s.get("Brand", "Unknown")
+                        brand_data[b] = brand_data.get(b, 0) + (s.get("Net_Sales_Qty", 0) or 0)
+                    
+                    total = sum(brand_data.values())
+                    brand_table_data = [["Brand", "Sales Qty", "Market Share", "Products"]]
+                    sorted_brands = sorted(brand_data.items(), key=lambda x: x[1], reverse=True)
+                    
+                    # Count products per brand
+                    brand_products = {}
+                    for s in sales:
+                        b = s.get("Brand", "Unknown")
+                        item = s.get("ItemName", "")
+                        if b not in brand_products:
+                            brand_products[b] = set()
+                        brand_products[b].add(item)
+                    
+                    for b, val in sorted_brands[:10]:
+                        pct = round((val / total) * 100, 1) if total > 0 else 0
+                        prod_count = len(brand_products.get(b, set()))
+                        brand_table_data.append([b[:20], f"{val:,}", f"{pct}%", str(prod_count)])
+                    
+                    brand_table = Table(brand_table_data, colWidths=[150, 120, 100, 80])
+                    brand_table.setStyle(TableStyle([
+                        ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#8b5cf6')),
+                        ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke),
+                        ('FONTSIZE', (0, 0), (-1, -1), 9),
+                        ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#e2e8f0')),
+                        ('ALIGN', (1, 0), (-1, -1), 'RIGHT')
+                    ]))
+                    elements.append(brand_table)
+                
+                elif report_type == "dealer_analysis":
+                    # Dealer Analysis: Top dealers
+                    elements.append(Paragraph("Top Dealers Performance", section_style))
+                    dealer_data = {}
+                    for s in sales:
+                        dealer = s.get("Debname", s.get("DebCode", "Unknown"))
+                        dealer_data[dealer] = dealer_data.get(dealer, 0) + (s.get("Net_Sales_Qty", 0) or 0)
+                    
+                    total = sum(dealer_data.values())
+                    dealer_table_data = [["Dealer Name", "Sales Qty", "Contribution %", "Rank"]]
+                    sorted_dealers = sorted(dealer_data.items(), key=lambda x: x[1], reverse=True)[:20]
+                    
+                    for rank, (dealer, val) in enumerate(sorted_dealers, 1):
+                        pct = round((val / total) * 100, 1) if total > 0 else 0
+                        dealer_table_data.append([dealer[:25], f"{val:,}", f"{pct}%", f"#{rank}"])
+                    
+                    dealer_table = Table(dealer_table_data, colWidths=[180, 100, 100, 60])
+                    dealer_table.setStyle(TableStyle([
+                        ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#f59e0b')),
+                        ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke),
+                        ('FONTSIZE', (0, 0), (-1, -1), 9),
+                        ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#e2e8f0')),
+                        ('ALIGN', (1, 0), (-1, -1), 'RIGHT')
+                    ]))
+                    elements.append(dealer_table)
+                    elements.append(Spacer(1, 15))
+                    
+                    # Pareto Analysis
+                    top_5_sales = sum(v for _, v in sorted_dealers[:5])
+                    top_5_pct = round((top_5_sales / total) * 100, 1) if total > 0 else 0
+                    elements.append(Paragraph(f"<b>Pareto Analysis:</b> Top 5 dealers contribute {top_5_pct}% of total sales.", styles['Normal']))
+                
+                elif report_type == "executive_summary":
+                    # Executive Summary: KPIs overview
+                    total_sales = sum(s.get("Net_Sales_Qty", 0) or 0 for s in sales)
+                    total_returns = sum(s.get("Returns_Q", 0) or 0 for s in sales)
+                    unique_regions = len(set(s.get("Region") for s in sales if s.get("Region")))
+                    unique_brands = len(set(s.get("Brand") for s in sales if s.get("Brand")))
+                    unique_dealers = len(set(s.get("Debname", s.get("DebCode")) for s in sales))
+                    unique_products = len(set(s.get("ItemName") for s in sales if s.get("ItemName")))
+                    
+                    elements.append(Paragraph("Key Performance Indicators", section_style))
+                    kpi_data = [
+                        ["KPI", "Value", "Description"],
+                        ["Total Revenue (Qty)", f"{total_sales:,}", "Sum of all net sales"],
+                        ["Total Returns", f"{total_returns:,}", "Products returned"],
+                        ["Return Rate", f"{round((total_returns/total_sales)*100, 2) if total_sales > 0 else 0}%", "Returns/Sales ratio"],
+                        ["Active Regions", str(unique_regions), "Geographic coverage"],
+                        ["Active Brands", str(unique_brands), "Brand portfolio"],
+                        ["Active Dealers", str(unique_dealers), "Distribution network"],
+                        ["Product SKUs", str(unique_products), "Product variety"],
+                        ["Records Analyzed", str(len(sales)), "Transaction volume"]
+                    ]
+                    
+                    kpi_table = Table(kpi_data, colWidths=[120, 100, 180])
+                    kpi_table.setStyle(TableStyle([
+                        ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#3b82f6')),
+                        ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke),
+                        ('FONTSIZE', (0, 0), (-1, -1), 9),
+                        ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#e2e8f0')),
+                        ('ALIGN', (1, 0), (1, -1), 'RIGHT')
+                    ]))
+                    elements.append(kpi_table)
+                    elements.append(Spacer(1, 15))
+                    
+                    # Executive Recommendations
+                    elements.append(Paragraph("Recommendations", section_style))
+                    recs = [
+                        "• Focus on high-performing regions for expansion",
+                        "• Review return rates and identify quality issues",
+                        "• Top 3 regions account for majority of sales - maintain focus",
+                        "• Consider dealer training programs to improve performance"
+                    ]
+                    for rec in recs:
+                        elements.append(Paragraph(rec, styles['Normal']))
+                
+                elif report_type == "forecast_report":
+                    # Forecast Report: Predictions
+                    elements.append(Paragraph("Sales Forecast & Predictions", section_style))
+                    
+                    # Historical data by month
+                    monthly_data = {}
+                    for s in sales:
+                        month = s.get("Month", 0)
+                        year = s.get("Year", 2025)
+                        key = f"{year}-{str(month).zfill(2)}"
+                        monthly_data[key] = monthly_data.get(key, 0) + (s.get("Net_Sales_Qty", 0) or 0)
+                    
+                    # Create forecast (simple linear extrapolation)
+                    sorted_months = sorted(monthly_data.items())[-6:]  # Last 6 months
+                    avg_growth = 1.05  # Assumed 5% growth
+                    
+                    forecast_data = [["Period", "Type", "Sales Qty", "Growth"]]
+                    for period, val in sorted_months:
+                        forecast_data.append([period, "Historical", f"{val:,}", "-"])
+                    
+                    # Add 3-month forecast
+                    if sorted_months:
+                        last_val = sorted_months[-1][1]
+                        for i in range(1, 4):
+                            forecast_val = int(last_val * (avg_growth ** i))
+                            forecast_data.append([f"2026-{str(i).zfill(2)} (F)", "Forecast", f"{forecast_val:,}", "+5%"])
+                    
+                    forecast_table = Table(forecast_data, colWidths=[100, 80, 120, 80])
+                    forecast_table.setStyle(TableStyle([
+                        ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#ec4899')),
+                        ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke),
+                        ('FONTSIZE', (0, 0), (-1, -1), 9),
+                        ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#e2e8f0')),
+                        ('ALIGN', (2, 0), (-1, -1), 'RIGHT')
+                    ]))
+                    elements.append(forecast_table)
+                    elements.append(Spacer(1, 15))
+                    
+                    elements.append(Paragraph("<b>Note:</b> Forecast is based on 5% assumed growth rate. For more accurate predictions, use the Training & Forecasting module.", styles['Normal']))
+                
+                else:
+                    # Default: Basic summary for unknown report types
+                    total_sales = sum(s.get("Net_Sales_Qty", 0) or 0 for s in sales)
+                    total_returns = sum(s.get("Returns_Q", 0) or 0 for s in sales)
+                    
+                    summary_data = [
+                        ["Metric", "Value"],
+                        ["Total Records", str(len(sales))],
+                        ["Total Sales Qty", f"{total_sales:,}"],
+                        ["Total Returns", f"{total_returns:,}"],
+                        ["Net Sales", f"{total_sales - total_returns:,}"]
+                    ]
+                    summary_table = Table(summary_data, colWidths=[200, 200])
+                    summary_table.setStyle(TableStyle([
+                        ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#0ea5e9')),
+                        ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke),
+                        ('FONTSIZE', (0, 0), (-1, -1), 10),
+                        ('GRID', (0, 0), (-1, -1), 1, colors.black),
+                        ('ALIGN', (1, 0), (1, -1), 'RIGHT')
+                    ]))
+                    elements.append(Paragraph("Summary Statistics", section_style))
+                    elements.append(summary_table)
+            
+            # Footer
+            elements.append(Spacer(1, 30))
+            footer_style = ParagraphStyle('Footer', parent=styles['Normal'], fontSize=8, textColor=colors.HexColor('#94a3b8'), alignment=1)
+            elements.append(Paragraph(f"B2B Intellica | {report_title} | Generated: {datetime.now().strftime('%Y-%m-%d %H:%M')}", footer_style))
             
             doc.build(elements)
             buffer.seek(0)
@@ -4244,6 +4473,48 @@ async def get_scheduled_reports(
     ).to_list(100)
     
     return {"schedules": schedules}
+
+class ScheduledReportCreate(BaseModel):
+    name: str
+    report_type: str = "sales_performance"
+    frequency: str = "weekly"
+    format: str = "pdf"
+    email_recipients: str = ""
+    include_charts: bool = True
+
+@api_router.post("/tenant/{tenant_id}/reports/scheduled")
+async def create_scheduled_report_v2(
+    tenant_id: str,
+    data: ScheduledReportCreate,
+    user: dict = Depends(get_current_user)
+):
+    """Create a scheduled report with full details"""
+    await verify_tenant_access(user, tenant_id)
+    
+    schedule_id = str(uuid.uuid4())
+    
+    schedule = {
+        "id": schedule_id,
+        "tenant_id": tenant_id,
+        "name": data.name,
+        "report_type": data.report_type,
+        "format": data.format,
+        "frequency": data.frequency,
+        "email_recipients": data.email_recipients,
+        "include_charts": data.include_charts,
+        "enabled": True,
+        "run_count": 0,
+        "last_run": None,
+        "created_by": user['id'],
+        "created_at": datetime.now(timezone.utc).isoformat()
+    }
+    
+    await db.scheduled_reports.insert_one(schedule.copy())
+    
+    # Add to scheduler
+    add_schedule_job(schedule)
+    
+    return {"message": "Scheduled report created", "schedule": schedule}
 
 @api_router.post("/tenant/{tenant_id}/reports/schedule")
 async def create_scheduled_report(

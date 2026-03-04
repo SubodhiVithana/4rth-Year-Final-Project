@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useI18n } from '../../lib/i18n';
+import ReactECharts from 'echarts-for-react';
 
 const API = `${import.meta.env.VITE_BACKEND_URL}/api`;
 
@@ -689,9 +690,84 @@ export default function Training() {
               ))}
             </div>
 
-            {/* Predictions Chart */}
+            {/* Predictions Chart - Visual Representation */}
+            <div className="bg-slate-800 rounded-lg p-4 mb-6">
+              <h4 className="text-white font-medium mb-4 flex items-center gap-2">
+                <TrendingUp className="w-5 h-5 text-cyan-500" />
+                Forecast Chart
+              </h4>
+              <div className="h-80">
+                {(() => {
+                  // Prepare chart data
+                  const modelNames = Object.keys(results.results);
+                  const selectedModelData = results.results[results.model_used];
+                  const dates = selectedModelData?.predictions.map(p => p.date) || [];
+                  
+                  const series = modelNames.map((model, idx) => ({
+                    name: model,
+                    type: 'line',
+                    data: results.results[model].predictions.map(p => Math.round(p.value)),
+                    smooth: true,
+                    lineStyle: { 
+                      width: model === results.model_used ? 3 : 1.5,
+                      type: model === results.model_used ? 'solid' : 'dashed'
+                    },
+                    emphasis: { focus: 'series' },
+                    itemStyle: {
+                      color: model === results.model_used 
+                        ? '#06b6d4' 
+                        : ['#f59e0b', '#10b981', '#8b5cf6', '#ec4899'][idx % 4]
+                    }
+                  }));
+
+                  const chartOption = {
+                    tooltip: {
+                      trigger: 'axis',
+                      backgroundColor: 'rgba(15, 23, 42, 0.9)',
+                      borderColor: '#334155',
+                      textStyle: { color: '#e2e8f0' }
+                    },
+                    legend: {
+                      data: modelNames,
+                      bottom: 0,
+                      textStyle: { color: '#94a3b8' }
+                    },
+                    grid: { top: 20, right: 20, bottom: 50, left: 60 },
+                    xAxis: {
+                      type: 'category',
+                      data: dates,
+                      axisLine: { lineStyle: { color: '#475569' } },
+                      axisLabel: { color: '#94a3b8', rotate: 45 }
+                    },
+                    yAxis: {
+                      type: 'value',
+                      axisLine: { lineStyle: { color: '#475569' } },
+                      axisLabel: { color: '#94a3b8', formatter: (val) => val.toLocaleString() },
+                      splitLine: { lineStyle: { color: '#334155' } }
+                    },
+                    series: series
+                  };
+
+                  return (
+                    <ReactECharts 
+                      option={chartOption} 
+                      style={{ height: '100%', width: '100%' }}
+                      opts={{ renderer: 'canvas' }}
+                    />
+                  );
+                })()}
+              </div>
+              <p className="text-slate-500 text-xs mt-2 text-center">
+                Solid line shows the recommended model ({results.model_used}). Dashed lines show alternative models.
+              </p>
+            </div>
+
+            {/* Predictions Table */}
             <div className="bg-slate-800 rounded-lg p-4">
-              <h4 className="text-white font-medium mb-4">Forecast Predictions</h4>
+              <h4 className="text-white font-medium mb-4 flex items-center gap-2">
+                <BarChart3 className="w-5 h-5 text-emerald-500" />
+                Forecast Data Table
+              </h4>
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead>
