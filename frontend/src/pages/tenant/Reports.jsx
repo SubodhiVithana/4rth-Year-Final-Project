@@ -12,66 +12,70 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/ta
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../components/ui/table';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '../../components/ui/dialog';
 import { Badge } from '../../components/ui/badge';
-import { Progress } from '../../components/ui/progress';
 import { 
   FileText, Calendar, Download, Loader2, Trash2, CheckCircle, BarChart3, 
-  TrendingUp, MapPin, Tag, Users, Clock, Mail, Play, History, 
-  ChevronRight, Target, ArrowUpRight, ArrowDownRight, Settings2, Eye
+  TrendingUp, MapPin, Tag, Users, Clock, Play, History, 
+  ChevronRight, Target, Settings2, Eye, RefreshCw, PieChart, LineChart, BarChart
 } from 'lucide-react';
 import { toast } from 'sonner';
 
 const API = `${import.meta.env.VITE_BACKEND_URL}/api`;
 
-// Report type configurations
+// Report type configurations with chart types
 const REPORT_TYPES = [
   { 
     id: 'sales_performance', 
     name: 'Sales Performance', 
     icon: TrendingUp, 
     color: 'cyan',
-    description: 'Target vs Achievement, MTD/YTD analysis'
+    description: 'Target vs Achievement with Column-Line chart',
+    chartType: 'column-line'
   },
   { 
     id: 'regional_analysis', 
     name: 'Regional Analysis', 
     icon: MapPin, 
     color: 'emerald',
-    description: 'Area-wise contribution & performers'
+    description: 'Area contribution with Pie & Bar charts',
+    chartType: 'pie-bar'
   },
   { 
     id: 'brand_performance', 
     name: 'Brand Performance', 
     icon: Tag, 
     color: 'purple',
-    description: 'Brand-wise sales & contribution'
+    description: 'Brand distribution with Pie chart',
+    chartType: 'pie'
   },
   { 
     id: 'dealer_analysis', 
     name: 'Dealer Analysis', 
     icon: Users, 
     color: 'amber',
-    description: 'Dealer performance & rankings'
+    description: 'Top dealers with Horizontal Bar chart',
+    chartType: 'bar-horizontal'
   },
   { 
     id: 'executive_summary', 
     name: 'Executive Summary', 
     icon: BarChart3, 
     color: 'blue',
-    description: 'KPIs, highlights & key insights'
+    description: 'KPIs overview with Area chart',
+    chartType: 'area'
   },
   { 
     id: 'forecast_report', 
     name: 'Forecast Report', 
     icon: Target, 
     color: 'pink',
-    description: 'ML predictions & future outlook'
+    description: 'ML predictions with Line chart',
+    chartType: 'line'
   }
 ];
 
 export default function Reports() {
   const { tenantId } = useParams();
   
-  // State
   const [activeTab, setActiveTab] = useState('generate');
   const [generating, setGenerating] = useState(false);
   const [selectedReportType, setSelectedReportType] = useState(null);
@@ -79,7 +83,6 @@ export default function Reports() {
   const [reportPreview, setReportPreview] = useState(null);
   const [loadingPreview, setLoadingPreview] = useState(false);
   
-  // Report Configuration
   const [reportConfig, setReportConfig] = useState({
     report_type: 'sales_performance',
     period: 'current_month',
@@ -91,7 +94,6 @@ export default function Reports() {
     include_recommendations: true
   });
   
-  // Schedules
   const [schedules, setSchedules] = useState([]);
   const [newSchedule, setNewSchedule] = useState({
     name: '',
@@ -103,11 +105,9 @@ export default function Reports() {
   });
   const [creating, setCreating] = useState(false);
   
-  // Report History
   const [reportHistory, setReportHistory] = useState([]);
   const [loadingHistory, setLoadingHistory] = useState(false);
   
-  // Filter Options
   const [regions, setRegions] = useState([]);
   const [brands, setBrands] = useState([]);
 
@@ -262,16 +262,6 @@ export default function Reports() {
     }
   };
 
-  const runScheduleNow = async (schedule) => {
-    try {
-      toast.info('Generating report...');
-      await axios.post(`${API}/tenant/${tenantId}/reports/schedule/${schedule.id}/run`);
-      toast.success('Report generated and sent!');
-    } catch (error) {
-      toast.error('Failed to run schedule');
-    }
-  };
-
   const getColorClasses = (color) => {
     const colors = {
       cyan: 'border-cyan-500/30 hover:border-cyan-500 bg-cyan-500/5',
@@ -294,6 +284,227 @@ export default function Reports() {
       pink: 'text-pink-500'
     };
     return colors[color] || colors.cyan;
+  };
+
+  const getChartIcon = (chartType) => {
+    switch(chartType) {
+      case 'pie':
+      case 'pie-bar':
+        return PieChart;
+      case 'line':
+      case 'column-line':
+        return LineChart;
+      case 'bar-horizontal':
+      case 'area':
+        return BarChart;
+      default:
+        return BarChart3;
+    }
+  };
+
+  // Chart options for each report type
+  const getChartOptions = (reportType, data) => {
+    if (!data) return null;
+
+    const darkTheme = {
+      backgroundColor: 'transparent',
+      textStyle: { color: '#94a3b8' },
+      legend: { textStyle: { color: '#94a3b8' } }
+    };
+
+    switch(reportType) {
+      case 'sales_performance':
+        // Column-Line Chart: Sales vs Target
+        return {
+          ...darkTheme,
+          tooltip: { trigger: 'axis', backgroundColor: 'rgba(15, 23, 42, 0.95)', borderColor: '#334155', textStyle: { color: '#e2e8f0' } },
+          legend: { data: ['Sales', 'Target', 'Achievement %'], textStyle: { color: '#94a3b8' }, top: 0 },
+          grid: { left: '3%', right: '4%', bottom: '3%', top: '15%', containLabel: true },
+          xAxis: { type: 'category', data: data.months || ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'], axisLine: { lineStyle: { color: '#334155' } }, axisLabel: { color: '#94a3b8' } },
+          yAxis: [
+            { type: 'value', name: 'Sales', axisLine: { lineStyle: { color: '#334155' } }, axisLabel: { color: '#94a3b8' }, splitLine: { lineStyle: { color: '#1e293b' } } },
+            { type: 'value', name: '%', max: 150, axisLine: { lineStyle: { color: '#334155' } }, axisLabel: { color: '#94a3b8' }, splitLine: { show: false } }
+          ],
+          series: [
+            { name: 'Sales', type: 'bar', data: data.sales || [120, 200, 150, 80, 70, 110], itemStyle: { color: '#06b6d4' } },
+            { name: 'Target', type: 'bar', data: data.target || [100, 180, 140, 100, 80, 100], itemStyle: { color: '#10b981' } },
+            { name: 'Achievement %', type: 'line', yAxisIndex: 1, data: data.achievement || [120, 111, 107, 80, 87, 110], smooth: true, itemStyle: { color: '#f59e0b' }, lineStyle: { width: 3 } }
+          ]
+        };
+
+      case 'regional_analysis':
+        // Pie Chart for Regional Distribution
+        return {
+          ...darkTheme,
+          tooltip: { trigger: 'item', backgroundColor: 'rgba(15, 23, 42, 0.95)', borderColor: '#334155', textStyle: { color: '#e2e8f0' } },
+          legend: { orient: 'vertical', left: 'left', textStyle: { color: '#94a3b8' } },
+          series: [{
+            name: 'Regional Sales',
+            type: 'pie',
+            radius: ['40%', '70%'],
+            center: ['60%', '50%'],
+            avoidLabelOverlap: true,
+            itemStyle: { borderRadius: 10, borderColor: '#0f172a', borderWidth: 2 },
+            label: { show: true, color: '#e2e8f0', formatter: '{b}: {d}%' },
+            data: data.regions || [
+              { value: 1048, name: 'Western', itemStyle: { color: '#06b6d4' } },
+              { value: 735, name: 'Central', itemStyle: { color: '#10b981' } },
+              { value: 580, name: 'Southern', itemStyle: { color: '#8b5cf6' } },
+              { value: 484, name: 'Northern', itemStyle: { color: '#f59e0b' } },
+              { value: 300, name: 'Eastern', itemStyle: { color: '#ec4899' } }
+            ]
+          }]
+        };
+
+      case 'brand_performance':
+        // Donut Chart for Brand Distribution
+        return {
+          ...darkTheme,
+          tooltip: { trigger: 'item', backgroundColor: 'rgba(15, 23, 42, 0.95)', borderColor: '#334155', textStyle: { color: '#e2e8f0' } },
+          legend: { orient: 'horizontal', bottom: 'bottom', textStyle: { color: '#94a3b8' } },
+          series: [{
+            name: 'Brand Sales',
+            type: 'pie',
+            radius: ['30%', '60%'],
+            center: ['50%', '45%'],
+            roseType: 'radius',
+            itemStyle: { borderRadius: 5 },
+            label: { show: true, color: '#e2e8f0' },
+            data: data.brands || [
+              { value: 40, name: 'Brand A', itemStyle: { color: '#06b6d4' } },
+              { value: 38, name: 'Brand B', itemStyle: { color: '#10b981' } },
+              { value: 32, name: 'Brand C', itemStyle: { color: '#8b5cf6' } },
+              { value: 30, name: 'Brand D', itemStyle: { color: '#f59e0b' } },
+              { value: 28, name: 'Brand E', itemStyle: { color: '#ec4899' } }
+            ]
+          }]
+        };
+
+      case 'dealer_analysis':
+        // Horizontal Bar Chart for Top Dealers
+        return {
+          ...darkTheme,
+          tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, backgroundColor: 'rgba(15, 23, 42, 0.95)', borderColor: '#334155', textStyle: { color: '#e2e8f0' } },
+          grid: { left: '3%', right: '4%', bottom: '3%', top: '3%', containLabel: true },
+          xAxis: { type: 'value', axisLine: { lineStyle: { color: '#334155' } }, axisLabel: { color: '#94a3b8' }, splitLine: { lineStyle: { color: '#1e293b' } } },
+          yAxis: { type: 'category', data: data.dealers || ['Dealer A', 'Dealer B', 'Dealer C', 'Dealer D', 'Dealer E'], axisLine: { lineStyle: { color: '#334155' } }, axisLabel: { color: '#94a3b8' } },
+          series: [{
+            name: 'Sales',
+            type: 'bar',
+            data: data.sales || [18203, 23489, 29034, 34000, 41000],
+            itemStyle: {
+              color: function(params) {
+                const colors = ['#f59e0b', '#10b981', '#8b5cf6', '#06b6d4', '#ec4899'];
+                return colors[params.dataIndex % colors.length];
+              },
+              borderRadius: [0, 4, 4, 0]
+            },
+            label: { show: true, position: 'right', color: '#e2e8f0' }
+          }]
+        };
+
+      case 'executive_summary':
+        // Area Chart for Overall Trend
+        return {
+          ...darkTheme,
+          tooltip: { trigger: 'axis', backgroundColor: 'rgba(15, 23, 42, 0.95)', borderColor: '#334155', textStyle: { color: '#e2e8f0' } },
+          legend: { data: ['Revenue', 'Profit'], textStyle: { color: '#94a3b8' }, top: 0 },
+          grid: { left: '3%', right: '4%', bottom: '3%', top: '15%', containLabel: true },
+          xAxis: { type: 'category', boundaryGap: false, data: data.months || ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'], axisLine: { lineStyle: { color: '#334155' } }, axisLabel: { color: '#94a3b8' } },
+          yAxis: { type: 'value', axisLine: { lineStyle: { color: '#334155' } }, axisLabel: { color: '#94a3b8' }, splitLine: { lineStyle: { color: '#1e293b' } } },
+          series: [
+            {
+              name: 'Revenue',
+              type: 'line',
+              stack: 'Total',
+              areaStyle: { opacity: 0.6, color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: '#06b6d4' }, { offset: 1, color: 'rgba(6, 182, 212, 0.1)' }] } },
+              smooth: true,
+              data: data.revenue || [820, 932, 901, 934, 1290, 1330],
+              itemStyle: { color: '#06b6d4' }
+            },
+            {
+              name: 'Profit',
+              type: 'line',
+              stack: 'Total',
+              areaStyle: { opacity: 0.6, color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: '#10b981' }, { offset: 1, color: 'rgba(16, 185, 129, 0.1)' }] } },
+              smooth: true,
+              data: data.profit || [220, 282, 291, 334, 390, 430],
+              itemStyle: { color: '#10b981' }
+            }
+          ]
+        };
+
+      case 'forecast_report':
+        // Line Chart with Forecast
+        return {
+          ...darkTheme,
+          tooltip: { trigger: 'axis', backgroundColor: 'rgba(15, 23, 42, 0.95)', borderColor: '#334155', textStyle: { color: '#e2e8f0' } },
+          legend: { data: ['Actual', 'Forecast', 'Upper Bound', 'Lower Bound'], textStyle: { color: '#94a3b8' }, top: 0 },
+          grid: { left: '3%', right: '4%', bottom: '3%', top: '15%', containLabel: true },
+          xAxis: { type: 'category', data: data.months || ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep'], axisLine: { lineStyle: { color: '#334155' } }, axisLabel: { color: '#94a3b8' } },
+          yAxis: { type: 'value', axisLine: { lineStyle: { color: '#334155' } }, axisLabel: { color: '#94a3b8' }, splitLine: { lineStyle: { color: '#1e293b' } } },
+          series: [
+            { name: 'Actual', type: 'line', data: data.actual || [120, 132, 101, 134, 90, 230, null, null, null], itemStyle: { color: '#06b6d4' }, lineStyle: { width: 3 } },
+            { name: 'Forecast', type: 'line', data: data.forecast || [null, null, null, null, null, 230, 210, 240, 260], itemStyle: { color: '#ec4899' }, lineStyle: { width: 3, type: 'dashed' }, symbol: 'circle', symbolSize: 8 },
+            { name: 'Upper Bound', type: 'line', data: data.upper || [null, null, null, null, null, 250, 240, 270, 290], itemStyle: { color: '#94a3b8' }, lineStyle: { width: 1, type: 'dotted' }, symbol: 'none' },
+            { name: 'Lower Bound', type: 'line', data: data.lower || [null, null, null, null, null, 210, 180, 210, 230], itemStyle: { color: '#94a3b8' }, lineStyle: { width: 1, type: 'dotted' }, symbol: 'none' }
+          ]
+        };
+
+      default:
+        return null;
+    }
+  };
+
+  // Secondary chart for reports that need two charts
+  const getSecondaryChartOptions = (reportType, data) => {
+    if (!data) return null;
+
+    const darkTheme = {
+      backgroundColor: 'transparent',
+      textStyle: { color: '#94a3b8' }
+    };
+
+    switch(reportType) {
+      case 'regional_analysis':
+        // Horizontal Bar for Regional Comparison
+        return {
+          ...darkTheme,
+          tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, backgroundColor: 'rgba(15, 23, 42, 0.95)', borderColor: '#334155', textStyle: { color: '#e2e8f0' } },
+          grid: { left: '3%', right: '4%', bottom: '3%', top: '3%', containLabel: true },
+          xAxis: { type: 'value', axisLine: { lineStyle: { color: '#334155' } }, axisLabel: { color: '#94a3b8' }, splitLine: { lineStyle: { color: '#1e293b' } } },
+          yAxis: { type: 'category', data: data.regionNames || ['Western', 'Central', 'Southern', 'Northern', 'Eastern'], axisLine: { lineStyle: { color: '#334155' } }, axisLabel: { color: '#94a3b8' } },
+          series: [{
+            name: 'Growth %',
+            type: 'bar',
+            data: data.growth || [15, 22, 8, -5, 12],
+            itemStyle: {
+              color: function(params) {
+                return params.value >= 0 ? '#10b981' : '#ef4444';
+              },
+              borderRadius: [0, 4, 4, 0]
+            },
+            label: { show: true, position: 'right', color: '#e2e8f0', formatter: '{c}%' }
+          }]
+        };
+
+      case 'sales_performance':
+        // Monthly Trend Line
+        return {
+          ...darkTheme,
+          tooltip: { trigger: 'axis', backgroundColor: 'rgba(15, 23, 42, 0.95)', borderColor: '#334155', textStyle: { color: '#e2e8f0' } },
+          grid: { left: '3%', right: '4%', bottom: '3%', top: '10%', containLabel: true },
+          xAxis: { type: 'category', data: data.weeks || ['W1', 'W2', 'W3', 'W4'], axisLine: { lineStyle: { color: '#334155' } }, axisLabel: { color: '#94a3b8' } },
+          yAxis: { type: 'value', axisLine: { lineStyle: { color: '#334155' } }, axisLabel: { color: '#94a3b8' }, splitLine: { lineStyle: { color: '#1e293b' } } },
+          series: [
+            { name: 'This Month', type: 'line', data: data.thisMonth || [150, 230, 224, 218], smooth: true, itemStyle: { color: '#06b6d4' }, areaStyle: { opacity: 0.2 } },
+            { name: 'Last Month', type: 'line', data: data.lastMonth || [120, 200, 190, 210], smooth: true, itemStyle: { color: '#94a3b8' }, lineStyle: { type: 'dashed' } }
+          ]
+        };
+
+      default:
+        return null;
+    }
   };
 
   return (
@@ -327,6 +538,7 @@ export default function Reports() {
           <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
             {REPORT_TYPES.map((report) => {
               const Icon = report.icon;
+              const ChartIcon = getChartIcon(report.chartType);
               return (
                 <Card 
                   key={report.id}
@@ -339,7 +551,10 @@ export default function Reports() {
                       <div className={`p-3 rounded-lg bg-slate-800 ${getIconColorClass(report.color)}`}>
                         <Icon className="w-6 h-6" />
                       </div>
-                      <ChevronRight className="w-5 h-5 text-slate-500" />
+                      <div className="flex items-center gap-2">
+                        <ChartIcon className={`w-4 h-4 ${getIconColorClass(report.color)}`} />
+                        <ChevronRight className="w-5 h-5 text-slate-500" />
+                      </div>
                     </div>
                     <h3 className="text-lg font-semibold text-white mt-4">{report.name}</h3>
                     <p className="text-slate-400 text-sm mt-1">{report.description}</p>
@@ -357,27 +572,15 @@ export default function Reports() {
             </CardHeader>
             <CardContent>
               <div className="flex flex-wrap gap-3">
-                <Button
-                  onClick={() => handleQuickDownload('pdf')}
-                  disabled={generating}
-                  className="bg-red-600 hover:bg-red-500"
-                >
+                <Button onClick={() => handleQuickDownload('pdf')} disabled={generating} className="bg-red-600 hover:bg-red-500">
                   {generating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
                   PDF Report
                 </Button>
-                <Button
-                  onClick={() => handleQuickDownload('csv')}
-                  disabled={generating}
-                  className="bg-emerald-600 hover:bg-emerald-500"
-                >
+                <Button onClick={() => handleQuickDownload('csv')} disabled={generating} className="bg-emerald-600 hover:bg-emerald-500">
                   {generating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
                   CSV Export
                 </Button>
-                <Button
-                  onClick={() => handleQuickDownload('excel')}
-                  disabled={generating}
-                  className="bg-blue-600 hover:bg-blue-500"
-                >
+                <Button onClick={() => handleQuickDownload('excel')} disabled={generating} className="bg-blue-600 hover:bg-blue-500">
                   {generating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
                   Excel Report
                 </Button>
@@ -389,7 +592,6 @@ export default function Reports() {
         {/* Scheduled Tab */}
         <TabsContent value="scheduled" className="space-y-6">
           <div className="grid lg:grid-cols-3 gap-6">
-            {/* Create Schedule */}
             <Card className="bg-slate-900 border-slate-800">
               <CardHeader>
                 <CardTitle className="text-white">Create Schedule</CardTitle>
@@ -398,40 +600,23 @@ export default function Reports() {
               <CardContent className="space-y-4">
                 <div className="space-y-2">
                   <Label className="text-slate-300">Schedule Name</Label>
-                  <Input
-                    value={newSchedule.name}
-                    onChange={(e) => setNewSchedule({ ...newSchedule, name: e.target.value })}
-                    placeholder="Weekly Sales Summary"
-                    className="bg-slate-800 border-slate-700 text-white"
-                  />
+                  <Input value={newSchedule.name} onChange={(e) => setNewSchedule({ ...newSchedule, name: e.target.value })} placeholder="Weekly Sales Summary" className="bg-slate-800 border-slate-700 text-white" />
                 </div>
                 
                 <div className="space-y-2">
                   <Label className="text-slate-300">Report Type</Label>
-                  <Select 
-                    value={newSchedule.report_type} 
-                    onValueChange={(v) => setNewSchedule({ ...newSchedule, report_type: v })}
-                  >
-                    <SelectTrigger className="bg-slate-800 border-slate-700 text-white">
-                      <SelectValue />
-                    </SelectTrigger>
+                  <Select value={newSchedule.report_type} onValueChange={(v) => setNewSchedule({ ...newSchedule, report_type: v })}>
+                    <SelectTrigger className="bg-slate-800 border-slate-700 text-white"><SelectValue /></SelectTrigger>
                     <SelectContent className="bg-slate-800 border-slate-700">
-                      {REPORT_TYPES.map((r) => (
-                        <SelectItem key={r.id} value={r.id} className="text-white">{r.name}</SelectItem>
-                      ))}
+                      {REPORT_TYPES.map((r) => (<SelectItem key={r.id} value={r.id} className="text-white">{r.name}</SelectItem>))}
                     </SelectContent>
                   </Select>
                 </div>
                 
                 <div className="space-y-2">
                   <Label className="text-slate-300">Frequency</Label>
-                  <Select 
-                    value={newSchedule.frequency} 
-                    onValueChange={(v) => setNewSchedule({ ...newSchedule, frequency: v })}
-                  >
-                    <SelectTrigger className="bg-slate-800 border-slate-700 text-white">
-                      <SelectValue />
-                    </SelectTrigger>
+                  <Select value={newSchedule.frequency} onValueChange={(v) => setNewSchedule({ ...newSchedule, frequency: v })}>
+                    <SelectTrigger className="bg-slate-800 border-slate-700 text-white"><SelectValue /></SelectTrigger>
                     <SelectContent className="bg-slate-800 border-slate-700">
                       <SelectItem value="daily" className="text-white">Daily</SelectItem>
                       <SelectItem value="weekly" className="text-white">Weekly</SelectItem>
@@ -441,53 +626,22 @@ export default function Reports() {
                 </div>
                 
                 <div className="space-y-2">
-                  <Label className="text-slate-300">Format</Label>
-                  <Select 
-                    value={newSchedule.format} 
-                    onValueChange={(v) => setNewSchedule({ ...newSchedule, format: v })}
-                  >
-                    <SelectTrigger className="bg-slate-800 border-slate-700 text-white">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent className="bg-slate-800 border-slate-700">
-                      <SelectItem value="pdf" className="text-white">PDF</SelectItem>
-                      <SelectItem value="csv" className="text-white">CSV</SelectItem>
-                      <SelectItem value="excel" className="text-white">Excel</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                
-                <div className="space-y-2">
                   <Label className="text-slate-300">Email Recipients</Label>
-                  <Input
-                    value={newSchedule.email_recipients}
-                    onChange={(e) => setNewSchedule({ ...newSchedule, email_recipients: e.target.value })}
-                    placeholder="email@example.com, email2@example.com"
-                    className="bg-slate-800 border-slate-700 text-white"
-                  />
-                  <p className="text-xs text-slate-500">Separate multiple emails with commas</p>
+                  <Input value={newSchedule.email_recipients} onChange={(e) => setNewSchedule({ ...newSchedule, email_recipients: e.target.value })} placeholder="email@example.com" className="bg-slate-800 border-slate-700 text-white" />
                 </div>
                 
                 <div className="flex items-center justify-between">
                   <Label className="text-slate-300">Include Charts</Label>
-                  <Switch
-                    checked={newSchedule.include_charts}
-                    onCheckedChange={(v) => setNewSchedule({ ...newSchedule, include_charts: v })}
-                  />
+                  <Switch checked={newSchedule.include_charts} onCheckedChange={(v) => setNewSchedule({ ...newSchedule, include_charts: v })} />
                 </div>
                 
-                <Button
-                  onClick={handleCreateSchedule}
-                  disabled={creating}
-                  className="w-full bg-cyan-600 hover:bg-cyan-500"
-                >
+                <Button onClick={handleCreateSchedule} disabled={creating} className="w-full bg-cyan-600 hover:bg-cyan-500">
                   {creating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Calendar className="mr-2 h-4 w-4" />}
                   Create Schedule
                 </Button>
               </CardContent>
             </Card>
 
-            {/* Schedules List */}
             <Card className="lg:col-span-2 bg-slate-900 border-slate-800">
               <CardHeader>
                 <CardTitle className="text-white">Active Schedules</CardTitle>
@@ -498,7 +652,6 @@ export default function Reports() {
                   <div className="py-12 text-center text-slate-500">
                     <Calendar className="w-12 h-12 mx-auto mb-4 opacity-50" />
                     <p>No scheduled reports yet</p>
-                    <p className="text-sm">Create a schedule to automate your reports</p>
                   </div>
                 ) : (
                   <Table>
@@ -507,7 +660,6 @@ export default function Reports() {
                         <TableHead className="text-slate-400">Name</TableHead>
                         <TableHead className="text-slate-400">Type</TableHead>
                         <TableHead className="text-slate-400">Frequency</TableHead>
-                        <TableHead className="text-slate-400">Format</TableHead>
                         <TableHead className="text-slate-400">Status</TableHead>
                         <TableHead className="text-slate-400 text-right">Actions</TableHead>
                       </TableRow>
@@ -516,36 +668,11 @@ export default function Reports() {
                       {schedules.map((schedule) => (
                         <TableRow key={schedule.id} className="border-slate-800">
                           <TableCell className="text-white font-medium">{schedule.name}</TableCell>
-                          <TableCell className="text-slate-300">
-                            {REPORT_TYPES.find(r => r.id === schedule.report_type)?.name || schedule.report_type}
-                          </TableCell>
+                          <TableCell className="text-slate-300">{REPORT_TYPES.find(r => r.id === schedule.report_type)?.name || schedule.report_type}</TableCell>
                           <TableCell className="text-slate-300 capitalize">{schedule.frequency}</TableCell>
-                          <TableCell className="text-slate-300 uppercase">{schedule.format}</TableCell>
-                          <TableCell>
-                            <Switch
-                              checked={schedule.enabled}
-                              onCheckedChange={() => toggleSchedule(schedule.id, schedule.enabled)}
-                            />
-                          </TableCell>
-                          <TableCell className="text-right space-x-2">
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              onClick={() => runScheduleNow(schedule)}
-                              className="text-cyan-400 hover:text-cyan-300"
-                              title="Run Now"
-                            >
-                              <Play className="w-4 h-4" />
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              onClick={() => deleteSchedule(schedule.id)}
-                              className="text-red-400 hover:text-red-300"
-                              title="Delete"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </Button>
+                          <TableCell><Switch checked={schedule.enabled} onCheckedChange={() => toggleSchedule(schedule.id, schedule.enabled)} /></TableCell>
+                          <TableCell className="text-right">
+                            <Button variant="ghost" size="icon" onClick={() => deleteSchedule(schedule.id)} className="text-red-400 hover:text-red-300"><Trash2 className="w-4 h-4" /></Button>
                           </TableCell>
                         </TableRow>
                       ))}
@@ -562,13 +689,12 @@ export default function Reports() {
           <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
             {REPORT_TYPES.map((report) => {
               const Icon = report.icon;
+              const ChartIcon = getChartIcon(report.chartType);
               return (
                 <Card key={report.id} className="bg-slate-900 border-slate-800">
                   <CardHeader>
                     <div className="flex items-center gap-3">
-                      <div className={`p-2 rounded-lg bg-slate-800 ${getIconColorClass(report.color)}`}>
-                        <Icon className="w-5 h-5" />
-                      </div>
+                      <div className={`p-2 rounded-lg bg-slate-800 ${getIconColorClass(report.color)}`}><Icon className="w-5 h-5" /></div>
                       <div>
                         <CardTitle className="text-white text-base">{report.name}</CardTitle>
                         <CardDescription className="text-xs">{report.description}</CardDescription>
@@ -578,24 +704,17 @@ export default function Reports() {
                   <CardContent>
                     <div className="space-y-3">
                       <div className="flex items-center justify-between text-sm">
-                        <span className="text-slate-400">Sections Included:</span>
-                        <Badge variant="outline" className="border-slate-700">5</Badge>
-                      </div>
-                      <div className="flex items-center justify-between text-sm">
-                        <span className="text-slate-400">Charts:</span>
-                        <Badge variant="outline" className="border-slate-700">3</Badge>
+                        <span className="text-slate-400">Chart Type:</span>
+                        <Badge variant="outline" className="border-slate-700 flex items-center gap-1">
+                          <ChartIcon className="w-3 h-3" />{report.chartType}
+                        </Badge>
                       </div>
                       <div className="flex items-center justify-between text-sm">
                         <span className="text-slate-400">Tables:</span>
-                        <Badge variant="outline" className="border-slate-700">4</Badge>
+                        <Badge variant="outline" className="border-slate-700">Included</Badge>
                       </div>
-                      <Button 
-                        variant="outline" 
-                        className="w-full border-slate-700 text-white mt-2"
-                        onClick={() => openReportConfig(report)}
-                      >
-                        <Eye className="w-4 h-4 mr-2" />
-                        Use Template
+                      <Button variant="outline" className="w-full border-slate-700 text-white mt-2" onClick={() => openReportConfig(report)}>
+                        <Eye className="w-4 h-4 mr-2" />Use Template
                       </Button>
                     </div>
                   </CardContent>
@@ -613,26 +732,17 @@ export default function Reports() {
                 <CardTitle className="text-white">Report History</CardTitle>
                 <CardDescription>Previously generated reports</CardDescription>
               </div>
-              <Button 
-                variant="outline" 
-                size="sm"
-                onClick={fetchReportHistory}
-                className="border-slate-700"
-              >
-                <History className="w-4 h-4 mr-2" />
-                Refresh
+              <Button variant="outline" size="sm" onClick={fetchReportHistory} className="border-slate-700">
+                <RefreshCw className="w-4 h-4 mr-2" />Refresh
               </Button>
             </CardHeader>
             <CardContent className="p-0">
               {loadingHistory ? (
-                <div className="py-12 text-center">
-                  <Loader2 className="w-8 h-8 animate-spin mx-auto text-cyan-500" />
-                </div>
+                <div className="py-12 text-center"><Loader2 className="w-8 h-8 animate-spin mx-auto text-cyan-500" /></div>
               ) : reportHistory.length === 0 ? (
                 <div className="py-12 text-center text-slate-500">
                   <FileText className="w-12 h-12 mx-auto mb-4 opacity-50" />
                   <p>No reports generated yet</p>
-                  <p className="text-sm">Generate a report to see it here</p>
                 </div>
               ) : (
                 <Table>
@@ -647,21 +757,10 @@ export default function Reports() {
                   <TableBody>
                     {reportHistory.map((report, idx) => (
                       <TableRow key={report.id || idx} className="border-slate-800">
-                        <TableCell className="text-white">
-                          {REPORT_TYPES.find(r => r.id === report.type)?.name || report.type || 'Summary'}
-                        </TableCell>
-                        <TableCell className="text-slate-300">
-                          {report.generated_at ? new Date(report.generated_at).toLocaleString() : 'N/A'}
-                        </TableCell>
-                        <TableCell className="text-slate-300 uppercase">
-                          {report.format || 'PDF'}
-                        </TableCell>
-                        <TableCell>
-                          <Badge className="bg-emerald-500/20 text-emerald-400 border-emerald-500/30">
-                            <CheckCircle className="w-3 h-3 mr-1" />
-                            Completed
-                          </Badge>
-                        </TableCell>
+                        <TableCell className="text-white">{REPORT_TYPES.find(r => r.id === report.type)?.name || report.type || 'Summary'}</TableCell>
+                        <TableCell className="text-slate-300">{report.generated_at ? new Date(report.generated_at).toLocaleString() : 'N/A'}</TableCell>
+                        <TableCell className="text-slate-300 uppercase">{report.format || 'PDF'}</TableCell>
+                        <TableCell><Badge className="bg-emerald-500/20 text-emerald-400 border-emerald-500/30"><CheckCircle className="w-3 h-3 mr-1" />Completed</Badge></TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
@@ -674,7 +773,7 @@ export default function Reports() {
 
       {/* Report Configuration Dialog */}
       <Dialog open={showConfigDialog} onOpenChange={setShowConfigDialog}>
-        <DialogContent className="bg-slate-900 border-slate-700 text-white max-w-4xl max-h-[90vh] overflow-y-auto">
+        <DialogContent className="bg-slate-900 border-slate-700 text-white max-w-5xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-3">
               {selectedReportType && (
@@ -686,48 +785,34 @@ export default function Reports() {
                 </>
               )}
             </DialogTitle>
-            <DialogDescription className="text-slate-400">
-              Configure your report parameters and download
-            </DialogDescription>
+            <DialogDescription className="text-slate-400">Configure and preview your report with charts</DialogDescription>
           </DialogHeader>
 
-          <div className="grid md:grid-cols-2 gap-6 mt-4">
-            {/* Configuration Panel */}
-            <div className="space-y-4">
+          <div className="grid md:grid-cols-5 gap-6 mt-4">
+            {/* Configuration Panel - 2 columns */}
+            <div className="md:col-span-2 space-y-4">
               <h3 className="font-semibold text-white">Report Parameters</h3>
               
               <div className="space-y-2">
                 <Label className="text-slate-300">Time Period</Label>
-                <Select 
-                  value={reportConfig.period} 
-                  onValueChange={(v) => setReportConfig({ ...reportConfig, period: v })}
-                >
-                  <SelectTrigger className="bg-slate-800 border-slate-700 text-white">
-                    <SelectValue />
-                  </SelectTrigger>
+                <Select value={reportConfig.period} onValueChange={(v) => setReportConfig({ ...reportConfig, period: v })}>
+                  <SelectTrigger className="bg-slate-800 border-slate-700 text-white"><SelectValue /></SelectTrigger>
                   <SelectContent className="bg-slate-800 border-slate-700">
                     <SelectItem value="current_month" className="text-white">Current Month</SelectItem>
                     <SelectItem value="last_month" className="text-white">Last Month</SelectItem>
                     <SelectItem value="current_quarter" className="text-white">Current Quarter</SelectItem>
                     <SelectItem value="ytd" className="text-white">Year to Date</SelectItem>
-                    <SelectItem value="last_year" className="text-white">Last Year</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
 
               <div className="space-y-2">
                 <Label className="text-slate-300">Compare With</Label>
-                <Select 
-                  value={reportConfig.compare_with} 
-                  onValueChange={(v) => setReportConfig({ ...reportConfig, compare_with: v })}
-                >
-                  <SelectTrigger className="bg-slate-800 border-slate-700 text-white">
-                    <SelectValue />
-                  </SelectTrigger>
+                <Select value={reportConfig.compare_with} onValueChange={(v) => setReportConfig({ ...reportConfig, compare_with: v })}>
+                  <SelectTrigger className="bg-slate-800 border-slate-700 text-white"><SelectValue /></SelectTrigger>
                   <SelectContent className="bg-slate-800 border-slate-700">
                     <SelectItem value="previous_month" className="text-white">Previous Month</SelectItem>
                     <SelectItem value="same_month_last_year" className="text-white">Same Month Last Year</SelectItem>
-                    <SelectItem value="previous_quarter" className="text-white">Previous Quarter</SelectItem>
                     <SelectItem value="none" className="text-white">No Comparison</SelectItem>
                   </SelectContent>
                 </Select>
@@ -735,117 +820,105 @@ export default function Reports() {
 
               <div className="space-y-2">
                 <Label className="text-slate-300">Region</Label>
-                <Select 
-                  value={reportConfig.region} 
-                  onValueChange={(v) => setReportConfig({ ...reportConfig, region: v })}
-                >
-                  <SelectTrigger className="bg-slate-800 border-slate-700 text-white">
-                    <SelectValue />
-                  </SelectTrigger>
+                <Select value={reportConfig.region} onValueChange={(v) => setReportConfig({ ...reportConfig, region: v })}>
+                  <SelectTrigger className="bg-slate-800 border-slate-700 text-white"><SelectValue /></SelectTrigger>
                   <SelectContent className="bg-slate-800 border-slate-700">
                     <SelectItem value="all" className="text-white">All Regions</SelectItem>
-                    {regions.map((r) => (
-                      <SelectItem key={r} value={r} className="text-white">{r}</SelectItem>
-                    ))}
+                    {regions.map((r) => (<SelectItem key={r} value={r} className="text-white">{r}</SelectItem>))}
                   </SelectContent>
                 </Select>
               </div>
 
               <div className="space-y-2">
                 <Label className="text-slate-300">Brand</Label>
-                <Select 
-                  value={reportConfig.brand} 
-                  onValueChange={(v) => setReportConfig({ ...reportConfig, brand: v })}
-                >
-                  <SelectTrigger className="bg-slate-800 border-slate-700 text-white">
-                    <SelectValue />
-                  </SelectTrigger>
+                <Select value={reportConfig.brand} onValueChange={(v) => setReportConfig({ ...reportConfig, brand: v })}>
+                  <SelectTrigger className="bg-slate-800 border-slate-700 text-white"><SelectValue /></SelectTrigger>
                   <SelectContent className="bg-slate-800 border-slate-700">
                     <SelectItem value="all" className="text-white">All Brands</SelectItem>
-                    {brands.map((b) => (
-                      <SelectItem key={b} value={b} className="text-white">{b}</SelectItem>
-                    ))}
+                    {brands.map((b) => (<SelectItem key={b} value={b} className="text-white">{b}</SelectItem>))}
                   </SelectContent>
                 </Select>
               </div>
 
               <div className="flex items-center justify-between">
                 <Label className="text-slate-300">Include Charts</Label>
-                <Switch
-                  checked={reportConfig.include_charts}
-                  onCheckedChange={(v) => setReportConfig({ ...reportConfig, include_charts: v })}
-                />
+                <Switch checked={reportConfig.include_charts} onCheckedChange={(v) => setReportConfig({ ...reportConfig, include_charts: v })} />
               </div>
 
-              <div className="flex items-center justify-between">
-                <Label className="text-slate-300">Include Recommendations</Label>
-                <Switch
-                  checked={reportConfig.include_recommendations}
-                  onCheckedChange={(v) => setReportConfig({ ...reportConfig, include_recommendations: v })}
-                />
-              </div>
-
-              <Button
-                onClick={generatePreview}
-                disabled={loadingPreview}
-                variant="outline"
-                className="w-full border-slate-700 text-white"
-              >
+              <Button onClick={generatePreview} disabled={loadingPreview} variant="outline" className="w-full border-slate-700 text-white">
                 {loadingPreview ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Eye className="mr-2 h-4 w-4" />}
-                Preview Report
+                Generate Preview
               </Button>
             </div>
 
-            {/* Preview Panel */}
-            <div className="space-y-4">
-              <h3 className="font-semibold text-white">Report Preview</h3>
+            {/* Preview Panel - 3 columns */}
+            <div className="md:col-span-3 space-y-4">
+              <h3 className="font-semibold text-white flex items-center gap-2">
+                <BarChart3 className="w-4 h-4" />
+                Chart Preview
+              </h3>
               
               {loadingPreview ? (
                 <div className="h-64 flex items-center justify-center bg-slate-800 rounded-lg">
                   <Loader2 className="w-8 h-8 animate-spin text-cyan-500" />
                 </div>
-              ) : reportPreview ? (
-                <div className="bg-slate-800 rounded-lg p-4 space-y-4">
-                  {/* Summary Stats */}
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="p-3 bg-slate-700 rounded-lg text-center">
-                      <p className="text-2xl font-bold text-cyan-400">
-                        {reportPreview.total_sales?.toLocaleString() || '0'}
-                      </p>
-                      <p className="text-xs text-slate-400">Total Sales</p>
-                    </div>
-                    <div className="p-3 bg-slate-700 rounded-lg text-center">
-                      <p className="text-2xl font-bold text-emerald-400">
-                        {reportPreview.growth_rate || '0'}%
-                      </p>
-                      <p className="text-xs text-slate-400">Growth Rate</p>
-                    </div>
+              ) : selectedReportType ? (
+                <div className="space-y-4">
+                  {/* Primary Chart */}
+                  <div className="bg-slate-800 rounded-lg p-4">
+                    <h4 className="text-sm text-slate-400 mb-2">
+                      {selectedReportType.chartType === 'column-line' && 'Sales vs Target (Column-Line Chart)'}
+                      {selectedReportType.chartType === 'pie-bar' && 'Regional Distribution (Pie Chart)'}
+                      {selectedReportType.chartType === 'pie' && 'Brand Distribution (Rose Chart)'}
+                      {selectedReportType.chartType === 'bar-horizontal' && 'Top Dealers (Horizontal Bar)'}
+                      {selectedReportType.chartType === 'area' && 'Revenue & Profit Trend (Area Chart)'}
+                      {selectedReportType.chartType === 'line' && 'Forecast Prediction (Line Chart)'}
+                    </h4>
+                    <ReactECharts 
+                      option={getChartOptions(selectedReportType.id, reportPreview) || {}} 
+                      style={{ height: '250px' }}
+                      theme="dark"
+                    />
                   </div>
-                  
-                  {/* Top Items */}
-                  {reportPreview.top_items && (
-                    <div>
-                      <p className="text-sm font-medium text-slate-300 mb-2">Top Performers</p>
-                      <div className="space-y-2">
-                        {reportPreview.top_items.slice(0, 3).map((item, idx) => (
-                          <div key={idx} className="flex items-center justify-between text-sm">
-                            <span className="text-slate-400">{idx + 1}. {item.name}</span>
-                            <span className="text-white font-medium">{item.value?.toLocaleString()}</span>
-                          </div>
-                        ))}
+
+                  {/* Secondary Chart (for some report types) */}
+                  {(selectedReportType.id === 'regional_analysis' || selectedReportType.id === 'sales_performance') && (
+                    <div className="bg-slate-800 rounded-lg p-4">
+                      <h4 className="text-sm text-slate-400 mb-2">
+                        {selectedReportType.id === 'regional_analysis' && 'Regional Growth Comparison (Bar Chart)'}
+                        {selectedReportType.id === 'sales_performance' && 'Weekly Trend Comparison (Line Chart)'}
+                      </h4>
+                      <ReactECharts 
+                        option={getSecondaryChartOptions(selectedReportType.id, reportPreview) || {}} 
+                        style={{ height: '180px' }}
+                        theme="dark"
+                      />
+                    </div>
+                  )}
+
+                  {/* Summary Stats */}
+                  {reportPreview && (
+                    <div className="grid grid-cols-3 gap-3">
+                      <div className="p-3 bg-slate-800 rounded-lg text-center">
+                        <p className="text-xl font-bold text-cyan-400">{reportPreview.total_sales?.toLocaleString() || '0'}</p>
+                        <p className="text-xs text-slate-400">Total Sales</p>
+                      </div>
+                      <div className="p-3 bg-slate-800 rounded-lg text-center">
+                        <p className="text-xl font-bold text-emerald-400">{reportPreview.growth_rate || '0'}%</p>
+                        <p className="text-xs text-slate-400">Growth Rate</p>
+                      </div>
+                      <div className="p-3 bg-slate-800 rounded-lg text-center">
+                        <p className="text-xl font-bold text-purple-400">{reportPreview.record_count || '0'}</p>
+                        <p className="text-xs text-slate-400">Records</p>
                       </div>
                     </div>
                   )}
-                  
-                  <p className="text-xs text-slate-500 text-center">
-                    Full report will include detailed tables and charts
-                  </p>
                 </div>
               ) : (
                 <div className="h-64 flex items-center justify-center bg-slate-800 rounded-lg text-slate-500">
                   <div className="text-center">
                     <FileText className="w-12 h-12 mx-auto mb-2 opacity-50" />
-                    <p>Click "Preview Report" to see summary</p>
+                    <p>Select a report type to preview</p>
                   </div>
                 </div>
               )}
@@ -854,27 +927,15 @@ export default function Reports() {
 
           {/* Download Buttons */}
           <div className="flex flex-wrap gap-3 mt-6 pt-4 border-t border-slate-700">
-            <Button
-              onClick={() => handleDownloadReport('pdf')}
-              disabled={generating}
-              className="flex-1 bg-red-600 hover:bg-red-500"
-            >
+            <Button onClick={() => handleDownloadReport('pdf')} disabled={generating} className="flex-1 bg-red-600 hover:bg-red-500">
               {generating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
               Download PDF
             </Button>
-            <Button
-              onClick={() => handleDownloadReport('csv')}
-              disabled={generating}
-              className="flex-1 bg-emerald-600 hover:bg-emerald-500"
-            >
+            <Button onClick={() => handleDownloadReport('csv')} disabled={generating} className="flex-1 bg-emerald-600 hover:bg-emerald-500">
               {generating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
               Download CSV
             </Button>
-            <Button
-              onClick={() => handleDownloadReport('excel')}
-              disabled={generating}
-              className="flex-1 bg-blue-600 hover:bg-blue-500"
-            >
+            <Button onClick={() => handleDownloadReport('excel')} disabled={generating} className="flex-1 bg-blue-600 hover:bg-blue-500">
               {generating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
               Download Excel
             </Button>
