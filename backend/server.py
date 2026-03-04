@@ -1456,14 +1456,18 @@ async def get_tenant_overview(tenant_id: str, user: dict = Depends(get_current_u
             # Extract top region and regional sales
             if facet_result.get("top_region"):
                 regional_data = facet_result["top_region"]
-                top_region = regional_data[0]["_id"] if regional_data else "N/A"
-                regional_sales = [{"region": d["_id"], "sales": d["sales"]} for d in regional_data]
+                # Filter out None regions
+                valid_regions = [d for d in regional_data if d["_id"] is not None and d["_id"] != ""]
+                top_region = valid_regions[0]["_id"] if valid_regions else "N/A"
+                regional_sales = [{"region": d["_id"] or "Unknown", "sales": d["sales"]} for d in regional_data if d["_id"]]
             
             # Extract top brand
             if facet_result.get("top_brand"):
                 brand_data = facet_result["top_brand"]
-                top_product = brand_data[0]["_id"] if brand_data else "N/A"
-                brand_sales = [{"category": d["_id"], "sales": d["sales"]} for d in brand_data]
+                # Filter out None/empty brands
+                valid_brands = [d for d in brand_data if d["_id"] is not None and d["_id"] != ""]
+                top_product = valid_brands[0]["_id"] if valid_brands else "N/A"
+                brand_sales = [{"category": d["_id"] or "Unknown", "sales": d["sales"]} for d in brand_data if d["_id"]]
             
             # Extract monthly sales
             if facet_result.get("monthly"):
@@ -1487,9 +1491,14 @@ async def get_tenant_overview(tenant_id: str, user: dict = Depends(get_current_u
     
     return {
         "kpis": kpis,
+        "top_performers": {
+            "top_region": top_region,
+            "top_brand": top_product
+        },
         "monthly_sales": monthly_sales,
         "monthly_trend": monthly_sales,
         "regional_sales": regional_sales,
+        "regional_breakdown": regional_sales,  # Alias for KPI page
         "brand_sales": brand_sales,
         "category_sales": brand_sales,  # Alias for frontend compatibility
         "chart_data": {
@@ -3374,7 +3383,7 @@ async def get_bundle_details(
         dealer_stats = {}
         for t in bundle_transactions:
             dealer = t["_id"]["dealer"]
-            name = t.get("dealer_name", dealer)
+            name = t.get("dealer_name") or dealer or "Unknown"  # Fixed: handle None properly
             if dealer not in dealer_stats:
                 dealer_stats[dealer] = {"name": name, "count": 0, "value": 0}
             dealer_stats[dealer]["count"] += 1
@@ -3465,7 +3474,9 @@ def generate_bundle_recommendation(antecedent, consequent, transaction_count, to
     # Dealer insight
     if top_dealers:
         top_dealer = top_dealers[0]
-        recommendations.append(f"Top performing dealer is '{top_dealer['name']}' with {top_dealer['count']} bundle purchases. Leverage their success as a case study.")
+        dealer_name = top_dealer.get('name') or top_dealer.get('dealer_code') or 'Unknown'
+        if dealer_name and dealer_name != 'Unknown':
+            recommendations.append(f"Top performing dealer is '{dealer_name}' with {top_dealer['count']} bundle purchases. Leverage their success as a case study.")
     
     # Regional insight
     if top_regions and top_regions[0]['region'] != 'Unknown':
@@ -3896,6 +3907,26 @@ async def preview_report(tenant_id: str, config: dict, user: dict = Depends(get_
             ]
             results = await db.sales_data.aggregate(pipeline).to_list(5)
             top_items = [{"name": r["_id"][:30] if r["_id"] else "Unknown", "value": r["value"]} for r in results]
+        elif report_type == "forecast_report":
+            # Show monthly trend for forecast preview
+            pipeline = [
+                {"$match": match_filter},
+                {"$group": {"_id": {"year": "$Year", "month": "$Month"}, "value": {"$sum": "$Net_Sales_Qty"}}},
+                {"$sort": {"_id.year": -1, "_id.month": -1}},
+                {"$limit": 6}
+            ]
+            results = await db.sales_data.aggregate(pipeline).to_list(6)
+            top_items = [{"name": f"{r['_id']['year']}-{r['_id']['month']:02d}" if r['_id']['year'] else "Unknown", "value": r["value"]} for r in results]
+        elif report_type == "executive_summary":
+            # Show key metrics for executive summary
+            pipeline = [
+                {"$match": match_filter},
+                {"$group": {"_id": "$Region", "value": {"$sum": "$Net_Sales_Qty"}}},
+                {"$sort": {"value": -1}},
+                {"$limit": 5}
+            ]
+            results = await db.sales_data.aggregate(pipeline).to_list(5)
+            top_items = [{"name": r["_id"] if r["_id"] else "Unknown", "value": r["value"]} for r in results]
         else:
             # Default: top products
             pipeline = [
