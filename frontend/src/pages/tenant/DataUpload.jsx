@@ -248,18 +248,41 @@ export default function DataUpload() {
       }
     }
 
-    // Step 3: Complete upload
-    setUploadStatus('Processing uploaded data...');
+    // Step 3: Complete upload with retry for 502 errors
+    setUploadStatus('Processing uploaded data (this may take a few minutes for large files)...');
     setUploadProgress(92);
     
-    const completeResponse = await axios.post(
-      `${API}/tenant/${tenantId}/upload/complete`,
-      {
-        upload_id: uploadId,
-        filename: file.name
-      },
-      { timeout: 600000 } // 10 minute timeout for processing
-    );
+    let completeSuccess = false;
+    let completeAttempts = 0;
+    const maxCompleteAttempts = 3;
+    let completeResponse = null;
+    
+    while (!completeSuccess && completeAttempts < maxCompleteAttempts) {
+      completeAttempts++;
+      try {
+        completeResponse = await axios.post(
+          `${API}/tenant/${tenantId}/upload/complete`,
+          {
+            upload_id: uploadId,
+            filename: file.name
+          },
+          { timeout: 900000 } // 15 minute timeout for processing large files
+        );
+        completeSuccess = true;
+      } catch (error) {
+        console.error(`Complete attempt ${completeAttempts} failed:`, error.message);
+        if (error.response?.status === 502 || error.response?.status === 504) {
+          if (completeAttempts < maxCompleteAttempts) {
+            setUploadStatus(`Server busy, retrying... (attempt ${completeAttempts + 1}/${maxCompleteAttempts})`);
+            await new Promise(resolve => setTimeout(resolve, 5000)); // Wait 5 seconds before retry
+          } else {
+            throw new Error('Server is processing your file. Please check the Data Quality tab in a minute to verify upload.');
+          }
+        } else {
+          throw error;
+        }
+      }
+    }
 
     setUploadProgress(100);
     setUploadResult(completeResponse.data);

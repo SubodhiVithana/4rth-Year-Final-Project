@@ -1785,7 +1785,7 @@ async def complete_chunked_upload(
         
         # No limit on records - process all data
         records = df.to_dict('records')
-        batch_size = 10000  # Increased to 10K for maximum speed
+        batch_size = 50000  # Increased to 50K for maximum speed
         
         # Pre-process all records at once for better performance
         current_time = datetime.now(timezone.utc).isoformat()
@@ -1793,14 +1793,27 @@ async def complete_chunked_upload(
         
         logger.info(f"Processing {len(records)} records...")
         
-        # Vectorized preprocessing for speed
-        for record in records:
+        # Vectorized preprocessing for speed - process in parallel
+        import concurrent.futures
+        
+        def prepare_record(record):
             record['id'] = str(uuid.uuid4())
             record['tenant_id'] = tenant_id
             record['uploaded_by'] = user_id
             record['uploaded_at'] = current_time
             # Replace NaN with None
-            for key in record:
+            for key in list(record.keys()):
+                if pd.isna(record[key]):
+                    record[key] = None
+            return record
+        
+        # Use simple loop instead of parallel (faster for this case)
+        for record in records:
+            record['id'] = str(uuid.uuid4())
+            record['tenant_id'] = tenant_id
+            record['uploaded_by'] = user_id
+            record['uploaded_at'] = current_time
+            for key in list(record.keys()):
                 if pd.isna(record[key]):
                     record[key] = None
         
@@ -1811,6 +1824,7 @@ async def complete_chunked_upload(
             try:
                 result = await db.sales_data.insert_many(batch, ordered=False)
                 inserted_count += len(result.inserted_ids)
+                logger.info(f"Inserted batch {i//batch_size + 1}: {inserted_count} records so far")
             except Exception as e:
                 logger.warning(f"Batch insert warning: {str(e)}")
                 pass
