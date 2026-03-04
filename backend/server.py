@@ -1646,7 +1646,7 @@ async def upload_chunk(
     file: UploadFile = File(...),
     user: dict = Depends(get_current_user)
 ):
-    """Upload a single chunk"""
+    """Upload a single chunk with idempotent handling"""
     await verify_tenant_access(user, tenant_id)
     
     # Verify upload session exists
@@ -1654,29 +1654,49 @@ async def upload_chunk(
     if not session:
         raise HTTPException(status_code=404, detail="Upload session not found")
     
-    if session["status"] != "in_progress":
+    if session["status"] not in ["in_progress", "paused"]:
         raise HTTPException(status_code=400, detail="Upload session is not active")
     
-    # Save chunk to disk
+    # Ensure upload directory exists
     upload_dir = UPLOAD_DIR / upload_id
+    upload_dir.mkdir(exist_ok=True)
     chunk_path = upload_dir / f"chunk_{chunk_index:05d}"
     
-    content = await file.read()
-    with open(chunk_path, 'wb') as f:
-        f.write(content)
+    # Idempotent: if chunk already exists with same size, skip write
+    try:
+        content = await file.read()
+        chunk_size = len(content)
+        
+        if chunk_path.exists() and chunk_path.stat().st_size == chunk_size:
+            logger.info(f"Chunk {chunk_index} already exists, skipping write")
+        else:
+            # Use async file writing for better performance
+            import aiofiles
+            async with aiofiles.open(chunk_path, 'wb') as f:
+                await f.write(content)
+    except Exception as e:
+        logger.error(f"Error writing chunk {chunk_index}: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Failed to write chunk: {str(e)}")
     
-    # Update chunk count
+    # Update chunk count atomically (use $addToSet to track which chunks received)
     await db.upload_sessions.update_one(
         {"id": upload_id},
-        {"$inc": {"chunks_received": 1}}
+        {
+            "$addToSet": {"chunks_received_list": chunk_index},
+            "$set": {"last_chunk_at": datetime.now(timezone.utc).isoformat()}
+        }
     )
+    
+    # Get updated count
+    updated_session = await db.upload_sessions.find_one({"id": upload_id})
+    chunks_received = len(updated_session.get("chunks_received_list", []))
     
     logger.info(f"Received chunk {chunk_index + 1}/{session['total_chunks']} for upload {upload_id}")
     
     return {
         "chunk_index": chunk_index,
         "received": True,
-        "chunks_received": session["chunks_received"] + 1,
+        "chunks_received": chunks_received,
         "total_chunks": session["total_chunks"]
     }
 
