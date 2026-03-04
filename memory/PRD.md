@@ -3,17 +3,24 @@
 ## Overview
 B2B Intellica is a Federated Business Intelligence (BI) platform for manufacturers with ML-powered analytics, privacy-preserving features, and comprehensive reporting.
 
-## Version: 3.4.0 - Bug Fixes Applied
+## Version: 3.5.0 - Messaging System Fixed
 
 ## Latest Updates (Mar 4, 2026)
 
-### Bug Fixes Applied
-1. ✅ **ComboEngine Share Modal** - Now shows all companies across platform (not just same tenant)
-2. ✅ **Cross-Company Messaging** - Messages are now received by recipients from different companies
-3. ✅ **KPI PDF Download** - Fixed undefined variable error
-4. ✅ **Save Bundle Feature** - Added ability to save bundles for later sharing
+### Messaging System Fully Fixed
+1. ✅ **Move to Bin** - Now works for both sent and received messages
+2. ✅ **Sent Messages** - Shows all sent messages (not filtered by tenant)
+3. ✅ **Bin Query** - Shows deleted messages where user is sender OR recipient
+4. ✅ **Cross-Company Messaging** - Full end-to-end working
+5. ✅ **Unread Count** - Correctly counts unread messages
+6. ✅ **Mark as Read** - Working correctly
+7. ✅ **Restore from Bin** - Working correctly
 
-### P0 Final Verification Complete
+### Save Bundle Feature
+- Added "Save Bundle" button in ComboEngine
+- Saved bundles appear in Notifications dropdown
+
+### Previous Bug Fixes
 All critical features verified:
 - ✅ Authentication flow (ZKP login)
 - ✅ OTP Recovery with Resend button (60s cooldown)
