@@ -1605,7 +1605,7 @@ async def get_filter_options(tenant_id: str, user: dict = Depends(get_current_us
 # ============== DATA UPLOAD ==============
 
 # Directory for storing chunks temporarily
-UPLOAD_DIR = Path("/tmp/uploads")
+UPLOAD_DIR = Path("/app/uploads")
 UPLOAD_DIR.mkdir(exist_ok=True)
 
 class ChunkedUploadInit(BaseModel):
