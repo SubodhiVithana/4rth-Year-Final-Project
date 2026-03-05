@@ -17,15 +17,15 @@ import pako from 'pako';
 const API = `${import.meta.env.VITE_BACKEND_URL}/api`;
 
 // ============================================
-// UPLOAD OPTIMIZATION SETTINGS
+// UPLOAD OPTIMIZATION SETTINGS - MAXIMUM SPEED
 // ============================================
-// 1. CHUNKED UPLOADS: 10MB chunks (optimal for parallel uploads)
-const CHUNK_SIZE = 10 * 1024 * 1024;
-// 2. THRESHOLD: Files > 50MB use chunked upload
-const CHUNK_THRESHOLD = 50 * 1024 * 1024;
-// 3. PARALLELIZATION: Upload 4 chunks simultaneously (3-4x speed boost)
-const PARALLEL_UPLOADS = 4;
-// 4. COMPRESSION: Disabled for reliability (large files can crash browser)
+// 1. CHUNKED UPLOADS: 5MB chunks (more chunks = better parallelization)
+const CHUNK_SIZE = 5 * 1024 * 1024;
+// 2. THRESHOLD: Files > 30MB use chunked upload
+const CHUNK_THRESHOLD = 30 * 1024 * 1024;
+// 3. PARALLELIZATION: Upload 6 chunks simultaneously (maximum speed)
+const PARALLEL_UPLOADS = 6;
+// 4. COMPRESSION: Disabled for reliability
 const ENABLE_COMPRESSION = false;
 // 5. RESUMABLE: Track uploaded chunks for resume capability
 const ENABLE_RESUMABLE = true;
@@ -416,7 +416,7 @@ export default function DataUpload() {
     setTotalChunks(totalChunksCount);
     setChunksUploaded(0);
     
-    setUploadStatus(`Preparing ${totalChunksCount} chunks (10MB each) for ${PARALLEL_UPLOADS}x parallel upload...`);
+    setUploadStatus(`Preparing ${totalChunksCount} chunks (5MB each) for ${PARALLEL_UPLOADS}x parallel upload...`);
     setUploadProgress(2);
 
     // Step 1: Initialize upload session
@@ -600,7 +600,7 @@ export default function DataUpload() {
                       <div className="text-xs text-slate-400 pl-7 space-y-1">
                         <div className="flex items-center gap-2">
                           <Zap className="w-3 h-3 text-emerald-400" />
-                          <span>10MB chunks × {PARALLEL_UPLOADS} parallel uploads</span>
+                          <span>5MB chunks × {PARALLEL_UPLOADS} parallel uploads (MAX SPEED)</span>
                         </div>
                         <div className="flex items-center gap-2">
                           <Zap className="w-3 h-3 text-emerald-400" />
