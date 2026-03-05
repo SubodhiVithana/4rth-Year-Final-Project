@@ -25,8 +25,8 @@ const CHUNK_SIZE = 10 * 1024 * 1024;
 const CHUNK_THRESHOLD = 50 * 1024 * 1024;
 // 3. PARALLELIZATION: Upload 4 chunks simultaneously (3-4x speed boost)
 const PARALLEL_UPLOADS = 4;
-// 4. COMPRESSION: Enable gzip for CSV files (70-80% size reduction)
-const ENABLE_COMPRESSION = true;
+// 4. COMPRESSION: Disabled for reliability (large files can crash browser)
+const ENABLE_COMPRESSION = false;
 // 5. RESUMABLE: Track uploaded chunks for resume capability
 const ENABLE_RESUMABLE = true;
 
@@ -602,12 +602,6 @@ export default function DataUpload() {
                           <Zap className="w-3 h-3 text-emerald-400" />
                           <span>10MB chunks × {PARALLEL_UPLOADS} parallel uploads</span>
                         </div>
-                        {ENABLE_COMPRESSION && file.name.endsWith('.csv') && (
-                          <div className="flex items-center gap-2">
-                            <Zap className="w-3 h-3 text-emerald-400" />
-                            <span>Gzip compression (70-80% smaller)</span>
-                          </div>
-                        )}
                         <div className="flex items-center gap-2">
                           <Zap className="w-3 h-3 text-emerald-400" />
                           <span>Auto-retry on connection errors</span>
