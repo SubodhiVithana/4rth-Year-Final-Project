@@ -5328,6 +5328,105 @@ async def create_indexes():
     except Exception as e:
         logger.warning(f"Index creation warning: {e}")
 
+
+@app.on_event("startup")
+async def seed_test_users():
+    """
+    Automatically create test users on startup if they don't exist.
+    This ensures the application always has working test accounts.
+    """
+    try:
+        # Test User 1: Lanka Manufacturing
+        user1_email = "vithanasubodhi@gmail.com"
+        existing_user1 = await db.users.find_one({"email": user1_email})
+        
+        if not existing_user1:
+            tenant1_id = "82a76186-b645-4133-8d15-5fdd95fce732"
+            user1_id = "647494fa-2219-48ae-b9a6-a4fa8472f5da"
+            
+            # Create tenant
+            await db.tenants.update_one(
+                {"id": tenant1_id},
+                {"$set": {
+                    "id": tenant1_id,
+                    "company_name": "Lanka Manufacturing",
+                    "industry": "Manufacturing",
+                    "region": "Western",
+                    "registration_no": "REG001",
+                    "admin_email": user1_email,
+                    "created_at": datetime.now(timezone.utc).isoformat()
+                }},
+                upsert=True
+            )
+            
+            # Create user with private key "password123"
+            import hashlib
+            public_key = hashlib.sha256("password123".encode()).hexdigest()
+            
+            await db.users.update_one(
+                {"email": user1_email},
+                {"$set": {
+                    "id": user1_id,
+                    "tenant_id": tenant1_id,
+                    "name": "Admin",
+                    "email": user1_email,
+                    "role": "admin",
+                    "registration_no": "REG001",
+                    "public_key": public_key,
+                    "created_at": datetime.now(timezone.utc).isoformat()
+                }},
+                upsert=True
+            )
+            logger.info(f"Created test user: {user1_email} (password: password123)")
+        
+        # Test User 2: XYZ Lanka
+        user2_email = "kahatapitiyachampika@gmail.com"
+        existing_user2 = await db.users.find_one({"email": user2_email})
+        
+        if not existing_user2:
+            tenant2_id = "2d562077-c0d6-44d9-abf0-3adb637f16bc"
+            user2_id = "56c3f710-b2fb-43fc-a64d-b7e354c9592e"
+            
+            # Create tenant
+            await db.tenants.update_one(
+                {"id": tenant2_id},
+                {"$set": {
+                    "id": tenant2_id,
+                    "company_name": "XYZ Lanka",
+                    "industry": "Manufacturing",
+                    "region": "Central",
+                    "registration_no": "REG002",
+                    "admin_email": user2_email,
+                    "created_at": datetime.now(timezone.utc).isoformat()
+                }},
+                upsert=True
+            )
+            
+            # Create user with private key "password123"
+            public_key = hashlib.sha256("password123".encode()).hexdigest()
+            
+            await db.users.update_one(
+                {"email": user2_email},
+                {"$set": {
+                    "id": user2_id,
+                    "tenant_id": tenant2_id,
+                    "name": "Admin",
+                    "email": user2_email,
+                    "role": "admin",
+                    "registration_no": "REG002",
+                    "public_key": public_key,
+                    "created_at": datetime.now(timezone.utc).isoformat()
+                }},
+                upsert=True
+            )
+            logger.info(f"Created test user: {user2_email} (password: password123)")
+        
+        logger.info("Seed data check completed")
+        
+    except Exception as e:
+        logger.error(f"Seed data error: {e}")
+
+
 @app.on_event("shutdown")
 async def shutdown_db_client():
     client.close()
