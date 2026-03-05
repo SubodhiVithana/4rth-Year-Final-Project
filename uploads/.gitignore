@@ -1,0 +1,5 @@
+# Ignore all uploaded files (they can be very large)
+*
+# But keep this .gitignore and .gitkeep
+!.gitignore
+!.gitkeep
