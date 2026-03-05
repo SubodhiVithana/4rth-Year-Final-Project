@@ -109,9 +109,8 @@ ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
 
 # Database Configuration
-# MongoDB connection string - supports both local and Atlas
-# Default to localhost for local development if MONGO_URL is not set
-mongo_url = os.environ.get('MONGO_URL', 'mongodb://localhost:27017')
+# MongoDB Atlas connection (cloud database - no local installation needed)
+mongo_url = os.environ.get('MONGO_URL', 'mongodb+srv://VithanaVAS:it22282286@cluster0.apkm3ld.mongodb.net/?appName=Cluster0')
 client = AsyncIOMotorClient(mongo_url)
 db_name = os.environ.get('DB_NAME', 'b2b_intellica')
 db = client[db_name]
