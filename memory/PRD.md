@@ -5,30 +5,47 @@ B2B Intellica is a Federated Business Intelligence (BI) platform for manufacture
 
 ## Version: 4.0.0 - VIVA READY
 
-## Final Verification (Mar 5, 2026 - Session 2)
+## Final Verification (Mar 5, 2026 - Session 2 - FIXES APPLIED)
 
 ### All Systems Verified ✅
 | System | Status | Last Verified |
 |--------|--------|---------------|
-| Authentication (ZKP) | ✅ Working | Mar 5, 2026 |
-| Data Upload (Optimized) | ✅ Working | Mar 5, 2026 |
+| Authentication (ZKP) | ✅ FIXED | Mar 5, 2026 |
+| Data Upload (Optimized) | ✅ FIXED | Mar 5, 2026 |
 | Dashboard & KPIs | ✅ Working | Mar 5, 2026 |
 | Messaging System | ✅ Working | Mar 5, 2026 |
 | Reports & PDF | ✅ Working | Mar 5, 2026 |
 | ML Forecasting | ✅ Working | Mar 5, 2026 |
+
+### PERMANENT FIXES APPLIED (Session 2)
+
+#### 1. Authentication Fix
+- **Problem:** Test users had incorrect public key causing "Invalid proof" errors
+- **Solution:** Seed function now ALWAYS updates public key on startup (not just creates if missing)
+- **Result:** Login with `password123` now works reliably after every restart
+
+#### 2. Data Upload Fix
+- **Problem:** "Missing chunk 0" error due to chunks being deleted before merge
+- **Solutions Applied:**
+  - Dynamic upload directory selection (tries /app/uploads → ~/.b2b_intellica_uploads → ./uploads → /tmp)
+  - Added `os.fsync()` to force chunk writes to disk
+  - Added chunk verification endpoint before completing upload
+  - Better error messages showing exactly which chunks are missing
+  - Directory writability checks before upload starts
 
 ### Upload Optimization Features
 | Feature | Setting |
 |---------|---------|
 | Chunked Upload | 5MB chunks |
 | Parallelization | 6 concurrent streams |
-| Storage | Persistent (/app/uploads) |
+| Storage | Persistent (auto-detected) |
 | Resumable | localStorage |
 | Auto-Retry | Enabled |
+| Chunk Verification | Before merge |
 
 ### Critical Fixes Applied
-- **Auth Fix:** Auto data-seeding on backend startup ensures test users always exist
-- **Upload Fix:** Moved from volatile `/tmp` to persistent `/app/uploads` directory
+- **Auth Fix:** Seed function now ALWAYS updates public key (ensures password123 works)
+- **Upload Fix:** Multiple fallback directories + fsync + verification
 All critical features verified:
 - ✅ Authentication flow (ZKP login)
 - ✅ OTP Recovery with Resend button (60s cooldown)

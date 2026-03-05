@@ -1604,9 +1604,51 @@ async def get_filter_options(tenant_id: str, user: dict = Depends(get_current_us
 
 # ============== DATA UPLOAD ==============
 
-# Directory for storing chunks temporarily
-UPLOAD_DIR = Path("/app/uploads")
-UPLOAD_DIR.mkdir(exist_ok=True)
+# Directory for storing chunks - use persistent location
+# Try multiple locations to ensure it works on different systems
+def get_upload_dir():
+    """Get a reliable upload directory that persists"""
+    # Priority 1: /app/uploads (container/server environment)
+    app_uploads = Path("/app/uploads")
+    try:
+        app_uploads.mkdir(parents=True, exist_ok=True)
+        # Test write access
+        test_file = app_uploads / ".write_test"
+        test_file.write_text("test")
+        test_file.unlink()
+        return app_uploads
+    except Exception:
+        pass
+    
+    # Priority 2: User's home directory (local development)
+    home_uploads = Path.home() / ".b2b_intellica_uploads"
+    try:
+        home_uploads.mkdir(parents=True, exist_ok=True)
+        test_file = home_uploads / ".write_test"
+        test_file.write_text("test")
+        test_file.unlink()
+        return home_uploads
+    except Exception:
+        pass
+    
+    # Priority 3: Current working directory
+    cwd_uploads = Path.cwd() / "uploads"
+    try:
+        cwd_uploads.mkdir(parents=True, exist_ok=True)
+        test_file = cwd_uploads / ".write_test"
+        test_file.write_text("test")
+        test_file.unlink()
+        return cwd_uploads
+    except Exception:
+        pass
+    
+    # Fallback: /tmp (least reliable but always exists)
+    tmp_uploads = Path("/tmp/b2b_intellica_uploads")
+    tmp_uploads.mkdir(parents=True, exist_ok=True)
+    return tmp_uploads
+
+UPLOAD_DIR = get_upload_dir()
+logger.info(f"Using upload directory: {UPLOAD_DIR}")
 
 class ChunkedUploadInit(BaseModel):
     filename: str
@@ -1671,9 +1713,17 @@ async def upload_chunk(
     if session["status"] not in ["in_progress", "paused"]:
         raise HTTPException(status_code=400, detail="Upload session is not active")
     
-    # Ensure upload directory exists
+    # Ensure upload directory exists - recreate if deleted
     upload_dir = UPLOAD_DIR / upload_id
-    upload_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        upload_dir.mkdir(parents=True, exist_ok=True)
+        # Verify directory is writable
+        if not os.access(upload_dir, os.W_OK):
+            raise HTTPException(status_code=500, detail=f"Upload directory not writable: {upload_dir}")
+    except Exception as e:
+        logger.error(f"Failed to create upload directory: {e}")
+        raise HTTPException(status_code=500, detail=f"Failed to create upload directory: {str(e)}")
+    
     chunk_path = upload_dir / f"chunk_{chunk_index:05d}"
     
     # Read content and write chunk
@@ -1681,13 +1731,18 @@ async def upload_chunk(
         content = await file.read()
         chunk_size = len(content)
         
-        # Always write the chunk (simpler and more reliable)
+        if chunk_size == 0:
+            raise HTTPException(status_code=400, detail=f"Chunk {chunk_index} is empty")
+        
+        # Write chunk with fsync to ensure it's flushed to disk
         with open(chunk_path, 'wb') as f:
             f.write(content)
+            f.flush()
+            os.fsync(f.fileno())  # Force write to disk
         
         # Verify the write was successful
         if not chunk_path.exists():
-            raise HTTPException(status_code=500, detail=f"Failed to write chunk {chunk_index}")
+            raise HTTPException(status_code=500, detail=f"Failed to write chunk {chunk_index} - file not found after write")
         
         actual_size = chunk_path.stat().st_size
         if actual_size != chunk_size:
@@ -1723,6 +1778,53 @@ async def upload_chunk(
         "total_chunks": session["total_chunks"]
     }
 
+
+@api_router.get("/tenant/{tenant_id}/upload/verify/{upload_id}")
+async def verify_upload_chunks(
+    tenant_id: str,
+    upload_id: str,
+    user: dict = Depends(get_current_user)
+):
+    """Verify all chunks exist before completing upload"""
+    await verify_tenant_access(user, tenant_id)
+    
+    session = await db.upload_sessions.find_one({"id": upload_id, "tenant_id": tenant_id})
+    if not session:
+        raise HTTPException(status_code=404, detail="Upload session not found")
+    
+    upload_dir = UPLOAD_DIR / upload_id
+    
+    if not upload_dir.exists():
+        return {
+            "valid": False,
+            "error": "Upload directory not found",
+            "upload_dir": str(upload_dir),
+            "total_chunks": session["total_chunks"],
+            "found_chunks": 0,
+            "missing_chunks": list(range(session["total_chunks"]))
+        }
+    
+    total_chunks = session["total_chunks"]
+    missing_chunks = []
+    found_chunks = []
+    
+    for i in range(total_chunks):
+        chunk_path = upload_dir / f"chunk_{i:05d}"
+        if chunk_path.exists() and chunk_path.stat().st_size > 0:
+            found_chunks.append(i)
+        else:
+            missing_chunks.append(i)
+    
+    return {
+        "valid": len(missing_chunks) == 0,
+        "upload_dir": str(upload_dir),
+        "total_chunks": total_chunks,
+        "found_chunks": len(found_chunks),
+        "missing_chunks": missing_chunks[:20] if missing_chunks else [],  # Limit to first 20
+        "missing_count": len(missing_chunks)
+    }
+
+
 @api_router.post("/tenant/{tenant_id}/upload/complete")
 async def complete_chunked_upload(
     tenant_id: str,
@@ -1741,7 +1843,47 @@ async def complete_chunked_upload(
     
     # Ensure upload directory exists
     if not upload_dir.exists():
-        raise HTTPException(status_code=404, detail="Upload directory not found. Please restart upload.")
+        logger.error(f"Upload directory not found: {upload_dir}")
+        raise HTTPException(status_code=404, detail=f"Upload directory not found: {upload_dir}. Please restart upload.")
+    
+    # CRITICAL: Verify ALL chunks exist BEFORE attempting to merge
+    total_chunks = session["total_chunks"]
+    missing_chunks = []
+    existing_chunks = []
+    
+    logger.info(f"Verifying {total_chunks} chunks in {upload_dir}...")
+    
+    for i in range(total_chunks):
+        chunk_path = upload_dir / f"chunk_{i:05d}"
+        if not chunk_path.exists():
+            missing_chunks.append(i)
+        else:
+            chunk_size = chunk_path.stat().st_size
+            if chunk_size == 0:
+                missing_chunks.append(i)
+                logger.error(f"Chunk {i} exists but is empty!")
+            else:
+                existing_chunks.append(i)
+    
+    if missing_chunks:
+        # Log detailed info about what's in the directory
+        try:
+            dir_contents = list(upload_dir.iterdir())
+            logger.error(f"Directory contents: {[f.name for f in dir_contents]}")
+        except Exception as e:
+            logger.error(f"Could not list directory: {e}")
+        
+        missing_str = ', '.join(map(str, missing_chunks[:10]))
+        if len(missing_chunks) > 10:
+            missing_str += f"... and {len(missing_chunks) - 10} more"
+        
+        logger.error(f"Missing chunks: {missing_str}. Found {len(existing_chunks)}/{total_chunks} chunks.")
+        raise HTTPException(
+            status_code=400, 
+            detail=f"Missing chunk {missing_chunks[0]}. Found {len(existing_chunks)}/{total_chunks} chunks. Please retry upload."
+        )
+    
+    logger.info(f"All {total_chunks} chunks verified successfully!")
     
     # Use a clean filename (remove .gz if present for final file)
     clean_filename = data.filename.replace('.gz', '') if data.filename.endswith('.gz') else data.filename
@@ -1751,22 +1893,23 @@ async def complete_chunked_upload(
         # Check if file is gzip compressed
         is_compressed = data.compressed or session.get('compressed', False)
         
-        # First, reassemble all chunks into one file
-        logger.info(f"Reassembling {session['total_chunks']} chunks...")
+        # Reassemble all chunks into one file
+        logger.info(f"Reassembling {total_chunks} chunks...")
         
         if is_compressed:
             # For compressed files: reassemble then decompress
             import gzip
             reassembled_gz_path = upload_dir / "reassembled.gz"
             
-            # Reassemble chunks
+            # Reassemble chunks with verification
             with open(reassembled_gz_path, 'wb') as gz_file:
-                for i in range(session["total_chunks"]):
+                for i in range(total_chunks):
                     chunk_path = upload_dir / f"chunk_{i:05d}"
-                    if not chunk_path.exists():
-                        raise HTTPException(status_code=400, detail=f"Missing chunk {i}")
                     with open(chunk_path, 'rb') as chunk_file:
-                        gz_file.write(chunk_file.read())
+                        chunk_data = chunk_file.read()
+                        gz_file.write(chunk_data)
+                gz_file.flush()
+                os.fsync(gz_file.fileno())
             
             # Decompress
             logger.info("Decompressing gzip file...")
@@ -1777,6 +1920,8 @@ async def complete_chunked_upload(
                         if not chunk:
                             break
                         f_out.write(chunk)
+                    f_out.flush()
+                    os.fsync(f_out.fileno())
             
             # Clean up compressed file
             try:
@@ -1786,15 +1931,28 @@ async def complete_chunked_upload(
         else:
             # For uncompressed files: reassemble directly to final path
             with open(final_path, 'wb') as final_file:
-                for i in range(session["total_chunks"]):
+                for i in range(total_chunks):
                     chunk_path = upload_dir / f"chunk_{i:05d}"
-                    if not chunk_path.exists():
-                        raise HTTPException(status_code=400, detail=f"Missing chunk {i}")
                     with open(chunk_path, 'rb') as chunk_file:
-                        final_file.write(chunk_file.read())
+                        chunk_data = chunk_file.read()
+                        final_file.write(chunk_data)
+                final_file.flush()
+                os.fsync(final_file.fileno())
         
-        # Clean up chunk files
-        for i in range(session["total_chunks"]):
+        logger.info(f"File reassembled successfully: {final_path}")
+        
+        # Verify final file exists and has content
+        if not final_path.exists():
+            raise HTTPException(status_code=500, detail="Failed to create final file")
+        
+        final_size = final_path.stat().st_size
+        if final_size == 0:
+            raise HTTPException(status_code=500, detail="Final file is empty after reassembly")
+        
+        logger.info(f"Final file size: {final_size / (1024*1024):.2f} MB")
+        
+        # Clean up chunk files ONLY after successful reassembly
+        for i in range(total_chunks):
             chunk_path = upload_dir / f"chunk_{i:05d}"
             try:
                 if chunk_path.exists():
@@ -5332,96 +5490,89 @@ async def create_indexes():
 @app.on_event("startup")
 async def seed_test_users():
     """
-    Automatically create test users on startup if they don't exist.
-    This ensures the application always has working test accounts.
+    Automatically create/update test users on startup.
+    This ensures the application always has working test accounts with correct credentials.
     """
     try:
+        import hashlib
+        # Correct public key for password "password123"
+        correct_public_key = hashlib.sha256("password123".encode()).hexdigest()
+        
         # Test User 1: Lanka Manufacturing
         user1_email = "vithanasubodhi@gmail.com"
-        existing_user1 = await db.users.find_one({"email": user1_email})
+        tenant1_id = "82a76186-b645-4133-8d15-5fdd95fce732"
+        user1_id = "647494fa-2219-48ae-b9a6-a4fa8472f5da"
         
-        if not existing_user1:
-            tenant1_id = "82a76186-b645-4133-8d15-5fdd95fce732"
-            user1_id = "647494fa-2219-48ae-b9a6-a4fa8472f5da"
-            
-            # Create tenant
-            await db.tenants.update_one(
-                {"id": tenant1_id},
-                {"$set": {
-                    "id": tenant1_id,
-                    "company_name": "Lanka Manufacturing",
-                    "industry": "Manufacturing",
-                    "region": "Western",
-                    "registration_no": "REG001",
-                    "admin_email": user1_email,
-                    "created_at": datetime.now(timezone.utc).isoformat()
-                }},
-                upsert=True
-            )
-            
-            # Create user with private key "password123"
-            import hashlib
-            public_key = hashlib.sha256("password123".encode()).hexdigest()
-            
-            await db.users.update_one(
-                {"email": user1_email},
-                {"$set": {
-                    "id": user1_id,
-                    "tenant_id": tenant1_id,
-                    "name": "Admin",
-                    "email": user1_email,
-                    "role": "admin",
-                    "registration_no": "REG001",
-                    "public_key": public_key,
-                    "created_at": datetime.now(timezone.utc).isoformat()
-                }},
-                upsert=True
-            )
-            logger.info(f"Created test user: {user1_email} (password: password123)")
+        # Always upsert tenant
+        await db.tenants.update_one(
+            {"id": tenant1_id},
+            {"$set": {
+                "id": tenant1_id,
+                "company_name": "Lanka Manufacturing",
+                "industry": "Manufacturing",
+                "region": "Western",
+                "registration_no": "REG001",
+                "admin_email": user1_email,
+                "created_at": datetime.now(timezone.utc).isoformat()
+            }},
+            upsert=True
+        )
+        
+        # Always upsert user with correct public key
+        await db.users.update_one(
+            {"email": user1_email},
+            {"$set": {
+                "id": user1_id,
+                "tenant_id": tenant1_id,
+                "name": "Admin",
+                "email": user1_email,
+                "role": "admin",
+                "registration_no": "REG001",
+                "public_key": correct_public_key,
+                "created_at": datetime.now(timezone.utc).isoformat()
+            }},
+            upsert=True
+        )
+        logger.info(f"Ensured test user: {user1_email} (password: password123)")
         
         # Test User 2: XYZ Lanka
         user2_email = "kahatapitiyachampika@gmail.com"
-        existing_user2 = await db.users.find_one({"email": user2_email})
+        tenant2_id = "2d562077-c0d6-44d9-abf0-3adb637f16bc"
+        user2_id = "56c3f710-b2fb-43fc-a64d-b7e354c9592e"
         
-        if not existing_user2:
-            tenant2_id = "2d562077-c0d6-44d9-abf0-3adb637f16bc"
-            user2_id = "56c3f710-b2fb-43fc-a64d-b7e354c9592e"
-            
-            # Create tenant
-            await db.tenants.update_one(
-                {"id": tenant2_id},
-                {"$set": {
-                    "id": tenant2_id,
-                    "company_name": "XYZ Lanka",
-                    "industry": "Manufacturing",
-                    "region": "Central",
-                    "registration_no": "REG002",
-                    "admin_email": user2_email,
-                    "created_at": datetime.now(timezone.utc).isoformat()
-                }},
-                upsert=True
-            )
-            
-            # Create user with private key "password123"
-            public_key = hashlib.sha256("password123".encode()).hexdigest()
-            
-            await db.users.update_one(
-                {"email": user2_email},
-                {"$set": {
-                    "id": user2_id,
-                    "tenant_id": tenant2_id,
-                    "name": "Admin",
-                    "email": user2_email,
-                    "role": "admin",
-                    "registration_no": "REG002",
-                    "public_key": public_key,
-                    "created_at": datetime.now(timezone.utc).isoformat()
-                }},
-                upsert=True
-            )
-            logger.info(f"Created test user: {user2_email} (password: password123)")
+        # Always upsert tenant
+        await db.tenants.update_one(
+            {"id": tenant2_id},
+            {"$set": {
+                "id": tenant2_id,
+                "company_name": "XYZ Lanka",
+                "industry": "Manufacturing",
+                "region": "Central",
+                "registration_no": "REG002",
+                "admin_email": user2_email,
+                "created_at": datetime.now(timezone.utc).isoformat()
+            }},
+            upsert=True
+        )
         
-        logger.info("Seed data check completed")
+        # Always upsert user with correct public key
+        await db.users.update_one(
+            {"email": user2_email},
+            {"$set": {
+                "id": user2_id,
+                "tenant_id": tenant2_id,
+                "name": "Admin",
+                "email": user2_email,
+                "role": "admin",
+                "registration_no": "REG002",
+                "public_key": correct_public_key,
+                "created_at": datetime.now(timezone.utc).isoformat()
+            }},
+            upsert=True
+        )
+        logger.info(f"Ensured test user: {user2_email} (password: password123)")
+        
+        logger.info("Seed data check completed - test users ready")
         
     except Exception as e:
         logger.error(f"Seed data error: {e}")

@@ -446,6 +446,27 @@ export default function DataUpload() {
     setUploadStatus(`Uploading ${totalChunksCount} chunks with ${PARALLEL_UPLOADS}x parallelization...`);
     await uploadChunksInParallel(chunks, uploadId, file.name, isCompressed, new Set());
 
+    // Step 3.5: Verify all chunks were uploaded successfully
+    setUploadStatus('Verifying uploaded chunks...');
+    setUploadProgress(90);
+    
+    try {
+      const verifyResponse = await axios.get(
+        `${API}/tenant/${tenantId}/upload/verify/${uploadId}`,
+        { timeout: 60000 }
+      );
+      
+      if (!verifyResponse.data.valid) {
+        const missingCount = verifyResponse.data.missing_count || verifyResponse.data.missing_chunks?.length || 0;
+        throw new Error(`Verification failed: ${missingCount} chunks missing. Please retry upload.`);
+      }
+      
+      console.log(`Chunk verification passed: ${verifyResponse.data.found_chunks}/${verifyResponse.data.total_chunks} chunks verified`);
+    } catch (verifyError) {
+      console.error('Chunk verification failed:', verifyError);
+      // Don't throw - continue to complete which will give more detailed error
+    }
+
     // Step 4: Complete upload with retry
     setUploadStatus('Processing uploaded data...');
     setUploadProgress(92);
