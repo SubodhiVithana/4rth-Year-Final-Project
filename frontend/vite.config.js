@@ -21,7 +21,7 @@ export default defineConfig(({ mode }) => {
       outDir: 'build',
     },
     define: {
-      'import.meta.env.VITE_BACKEND_URL': JSON.stringify(env.VITE_BACKEND_URL || 'https://bi-quality-verify.preview.emergentagent.com')
+      'import.meta.env.VITE_BACKEND_URL': JSON.stringify(env.VITE_BACKEND_URL || 'https://auth-secure-6.preview.emergentagent.com')
     },
     esbuild: {
       loader: 'jsx',
