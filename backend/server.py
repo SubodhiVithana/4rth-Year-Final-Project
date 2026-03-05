@@ -110,9 +110,11 @@ load_dotenv(ROOT_DIR / '.env')
 
 # Database Configuration
 # MongoDB connection string - supports both local and Atlas
-mongo_url = os.environ['MONGO_URL']
+# Default to localhost for local development if MONGO_URL is not set
+mongo_url = os.environ.get('MONGO_URL', 'mongodb://localhost:27017')
 client = AsyncIOMotorClient(mongo_url)
-db = client[os.environ['DB_NAME']]
+db_name = os.environ.get('DB_NAME', 'b2b_intellica')
+db = client[db_name]
 
 # JWT Configuration for Authentication
 # Tokens expire after 6 hours for security
