@@ -240,3 +240,7 @@ frontend/node_modules/.cache/default-development/2.pack
 uploads/363d792b-d2e8-4b02-9faf-79ba677ecee6/Your
 Preprocessed
 File.csv
+-e 
+# Environment files
+*.env
+*.env.*
