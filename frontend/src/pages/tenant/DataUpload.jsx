@@ -166,7 +166,7 @@ export default function DataUpload() {
           formData,
           {
             headers: { 'Content-Type': 'multipart/form-data' },
-            timeout: 120000,
+            timeout: 300000, // 5 minutes per chunk
             signal: abortController.current?.signal
           }
         );
