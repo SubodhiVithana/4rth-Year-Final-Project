@@ -1673,26 +1673,35 @@ async def upload_chunk(
     
     # Ensure upload directory exists
     upload_dir = UPLOAD_DIR / upload_id
-    upload_dir.mkdir(exist_ok=True)
+    upload_dir.mkdir(parents=True, exist_ok=True)
     chunk_path = upload_dir / f"chunk_{chunk_index:05d}"
     
-    # Idempotent: if chunk already exists with same size, skip write
+    # Read content and write chunk
     try:
         content = await file.read()
         chunk_size = len(content)
         
-        if chunk_path.exists() and chunk_path.stat().st_size == chunk_size:
-            logger.info(f"Chunk {chunk_index} already exists, skipping write")
-        else:
-            # Use async file writing for better performance
-            import aiofiles
-            async with aiofiles.open(chunk_path, 'wb') as f:
-                await f.write(content)
+        # Always write the chunk (simpler and more reliable)
+        with open(chunk_path, 'wb') as f:
+            f.write(content)
+        
+        # Verify the write was successful
+        if not chunk_path.exists():
+            raise HTTPException(status_code=500, detail=f"Failed to write chunk {chunk_index}")
+        
+        actual_size = chunk_path.stat().st_size
+        if actual_size != chunk_size:
+            raise HTTPException(status_code=500, detail=f"Chunk {chunk_index} size mismatch: expected {chunk_size}, got {actual_size}")
+            
+        logger.info(f"Saved chunk {chunk_index} ({chunk_size} bytes) to {chunk_path}")
+        
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Error writing chunk {chunk_index}: {str(e)}")
         raise HTTPException(status_code=500, detail=f"Failed to write chunk: {str(e)}")
     
-    # Update chunk count atomically (use $addToSet to track which chunks received)
+    # Update chunk count atomically
     await db.upload_sessions.update_one(
         {"id": upload_id},
         {
