@@ -317,3 +317,7 @@ File.csv
 *.env
 *.env.*
 uploads/2bd05005-16b1-4d2a-a077-b2908384ab83/Your
+-e 
+# Environment files
+*.env
+*.env.*
