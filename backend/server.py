@@ -2033,6 +2033,17 @@ async def complete_chunked_upload(
         
         logger.info(f"Processing {total_records} records for aggregation (raw data NOT stored)...")
         
+        # Helper function to convert numpy types to native Python types
+        def to_native(val):
+            """Convert numpy types to native Python types for MongoDB"""
+            if hasattr(val, 'item'):  # numpy scalar
+                return val.item()
+            elif isinstance(val, (list, tuple)):
+                return [to_native(v) for v in val]
+            elif isinstance(val, dict):
+                return {str(k): to_native(v) for k, v in val.items()}
+            return val
+        
         # Generate aggregated insights from the data
         aggregated_insights = {
             "id": str(uuid.uuid4()),
@@ -2041,20 +2052,20 @@ async def complete_chunked_upload(
             "uploaded_by": user['id'],
             "uploaded_at": datetime.now(timezone.utc).isoformat(),
             "filename": clean_filename,
-            "total_records": total_records,
-            "quality_score": quality_score,
-            "missing_percentage": missing_percentage,
-            "duplicates": duplicates,
-            "columns": list(df.columns),
+            "total_records": int(total_records),
+            "quality_score": float(quality_score),
+            "missing_percentage": float(missing_percentage),
+            "duplicates": int(duplicates),
+            "columns": [str(c) for c in df.columns],
             
-            # Time-based aggregations
-            "years": sorted(df["Year"].dropna().unique().tolist()) if "Year" in df.columns else [],
-            "months": sorted(df["Month"].dropna().unique().tolist()) if "Month" in df.columns else [],
+            # Time-based aggregations - convert to native Python int
+            "years": [int(y) for y in sorted(df["Year"].dropna().unique().tolist())] if "Year" in df.columns else [],
+            "months": [int(m) for m in sorted(df["Month"].dropna().unique().tolist())] if "Month" in df.columns else [],
             
-            # Category aggregations
-            "zones": df["Zone"].dropna().unique().tolist() if "Zone" in df.columns else [],
-            "regions": df["Region"].dropna().unique().tolist() if "Region" in df.columns else [],
-            "brands": df["Brand"].dropna().unique().tolist() if "Brand" in df.columns else [],
+            # Category aggregations - convert to native Python str
+            "zones": [str(z) for z in df["Zone"].dropna().unique().tolist()] if "Zone" in df.columns else [],
+            "regions": [str(r) for r in df["Region"].dropna().unique().tolist()] if "Region" in df.columns else [],
+            "brands": [str(b) for b in df["Brand"].dropna().unique().tolist()] if "Brand" in df.columns else [],
             
             # Statistical summaries (aggregated, not raw)
             "summary_stats": {}
@@ -2077,7 +2088,7 @@ async def complete_chunked_upload(
         # Aggregated data by Year (for trends)
         if "Year" in df.columns and "Sales_Qty" in df.columns:
             yearly_sales = df.groupby("Year")["Sales_Qty"].sum().to_dict()
-            aggregated_insights["yearly_sales"] = {str(k): float(v) for k, v in yearly_sales.items()}
+            aggregated_insights["yearly_sales"] = {str(int(k)): float(v) for k, v in yearly_sales.items()}
         
         # Aggregated data by Region
         if "Region" in df.columns and "Sales_Qty" in df.columns:
@@ -2096,9 +2107,9 @@ async def complete_chunked_upload(
         
         # Monthly trends (last available year)
         if "Year" in df.columns and "Month" in df.columns and "Sales_Qty" in df.columns:
-            latest_year = df["Year"].max()
+            latest_year = int(df["Year"].max())
             monthly_data = df[df["Year"] == latest_year].groupby("Month")["Sales_Qty"].sum().to_dict()
-            aggregated_insights["monthly_sales"] = {str(k): float(v) for k, v in monthly_data.items()}
+            aggregated_insights["monthly_sales"] = {str(int(k)): float(v) for k, v in monthly_data.items()}
         
         # Store ONLY aggregated insights (NOT raw 760,000 records!)
         await db.aggregated_data.update_one(
@@ -2129,13 +2140,13 @@ async def complete_chunked_upload(
         await log_activity(tenant_id, user['id'], "upload_chunked", {"records": total_records, "quality_score": quality_score, "file_size_mb": round(file_size_mb, 2)})
         
         result = DataQualityResponse(
-            total_records=total_records,
-            missing_percentage=missing_percentage,
-            duplicates=duplicates,
-            date_range={"years": sorted(df["Year"].dropna().unique().tolist()) if "Year" in df.columns else []},
-            quality_score=quality_score,
+            total_records=int(total_records),
+            missing_percentage=float(missing_percentage),
+            duplicates=int(duplicates),
+            date_range={"years": [int(y) for y in sorted(df["Year"].dropna().unique().tolist())] if "Year" in df.columns else []},
+            quality_score=float(quality_score),
             valid=quality_score >= 70,
-            columns=list(df.columns)
+            columns=[str(c) for c in df.columns]
         )
         
         # Cleanup
@@ -2200,23 +2211,23 @@ async def upload_sales_data(tenant_id: str, file: UploadFile = File(...), user: 
     # Only store AGGREGATED insights, NOT raw data
     logger.info(f"Processing {total_records} records for aggregation (raw data NOT stored)...")
     
-    # Generate aggregated insights
+    # Generate aggregated insights - convert all numpy types to native Python
     aggregated_insights = {
         "id": str(uuid.uuid4()),
         "tenant_id": tenant_id,
         "uploaded_by": user['id'],
         "uploaded_at": datetime.now(timezone.utc).isoformat(),
         "filename": file.filename,
-        "total_records": total_records,
-        "quality_score": quality_score,
-        "missing_percentage": missing_percentage,
-        "duplicates": duplicates,
-        "columns": list(df.columns),
-        "years": sorted(df["Year"].dropna().unique().tolist()) if "Year" in df.columns else [],
-        "months": sorted(df["Month"].dropna().unique().tolist()) if "Month" in df.columns else [],
-        "zones": df["Zone"].dropna().unique().tolist() if "Zone" in df.columns else [],
-        "regions": df["Region"].dropna().unique().tolist() if "Region" in df.columns else [],
-        "brands": df["Brand"].dropna().unique().tolist() if "Brand" in df.columns else [],
+        "total_records": int(total_records),
+        "quality_score": float(quality_score),
+        "missing_percentage": float(missing_percentage),
+        "duplicates": int(duplicates),
+        "columns": [str(c) for c in df.columns],
+        "years": [int(y) for y in sorted(df["Year"].dropna().unique().tolist())] if "Year" in df.columns else [],
+        "months": [int(m) for m in sorted(df["Month"].dropna().unique().tolist())] if "Month" in df.columns else [],
+        "zones": [str(z) for z in df["Zone"].dropna().unique().tolist()] if "Zone" in df.columns else [],
+        "regions": [str(r) for r in df["Region"].dropna().unique().tolist()] if "Region" in df.columns else [],
+        "brands": [str(b) for b in df["Brand"].dropna().unique().tolist()] if "Brand" in df.columns else [],
         "summary_stats": {}
     }
     
@@ -2229,9 +2240,9 @@ async def upload_sales_data(tenant_id: str, file: UploadFile = File(...), user: 
     if "Returns_Q" in df.columns:
         aggregated_insights["summary_stats"]["total_returns"] = float(df["Returns_Q"].sum())
     
-    # Yearly/Regional/Brand aggregations
+    # Yearly/Regional/Brand aggregations - convert keys to native Python
     if "Year" in df.columns and "Sales_Qty" in df.columns:
-        aggregated_insights["yearly_sales"] = {str(k): float(v) for k, v in df.groupby("Year")["Sales_Qty"].sum().to_dict().items()}
+        aggregated_insights["yearly_sales"] = {str(int(k)): float(v) for k, v in df.groupby("Year")["Sales_Qty"].sum().to_dict().items()}
     if "Region" in df.columns and "Sales_Qty" in df.columns:
         aggregated_insights["regional_sales"] = {str(k): float(v) for k, v in df.groupby("Region")["Sales_Qty"].sum().to_dict().items()}
     if "Brand" in df.columns and "Sales_Qty" in df.columns:
@@ -2252,13 +2263,13 @@ async def upload_sales_data(tenant_id: str, file: UploadFile = File(...), user: 
     await log_activity(tenant_id, user['id'], "upload", {"records": total_records, "quality_score": quality_score, "file_size_mb": round(file_size_mb, 2)})
     
     return DataQualityResponse(
-        total_records=total_records,
-        missing_percentage=missing_percentage,
-        duplicates=duplicates,
-        date_range={"years": sorted(df["Year"].dropna().unique().tolist()) if "Year" in df.columns else []},
-        quality_score=quality_score,
+        total_records=int(total_records),
+        missing_percentage=float(missing_percentage),
+        duplicates=int(duplicates),
+        date_range={"years": [int(y) for y in sorted(df["Year"].dropna().unique().tolist())] if "Year" in df.columns else []},
+        quality_score=float(quality_score),
         valid=quality_score >= 70,
-        columns=list(df.columns)
+        columns=[str(c) for c in df.columns]
     )
 
 @api_router.get("/tenant/{tenant_id}/data-quality")
