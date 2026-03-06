@@ -2071,19 +2071,27 @@ async def complete_chunked_upload(
             "summary_stats": {}
         }
         
-        # Calculate summary statistics by key dimensions
+        # Calculate summary statistics by key dimensions - with NaN protection
+        def safe_float(val):
+            """Convert to float, return 0.0 if NaN"""
+            try:
+                result = float(val)
+                return 0.0 if pd.isna(result) else result
+            except:
+                return 0.0
+        
         if "Sales_Qty" in df.columns:
-            aggregated_insights["summary_stats"]["total_sales"] = float(df["Sales_Qty"].sum())
-            aggregated_insights["summary_stats"]["avg_sales"] = float(df["Sales_Qty"].mean())
-            aggregated_insights["summary_stats"]["max_sales"] = float(df["Sales_Qty"].max())
-            aggregated_insights["summary_stats"]["min_sales"] = float(df["Sales_Qty"].min())
+            aggregated_insights["summary_stats"]["total_sales"] = safe_float(df["Sales_Qty"].sum())
+            aggregated_insights["summary_stats"]["avg_sales"] = safe_float(df["Sales_Qty"].mean())
+            aggregated_insights["summary_stats"]["max_sales"] = safe_float(df["Sales_Qty"].max())
+            aggregated_insights["summary_stats"]["min_sales"] = safe_float(df["Sales_Qty"].min())
         
         if "Net_Sales_Qty" in df.columns:
-            aggregated_insights["summary_stats"]["total_net_sales"] = float(df["Net_Sales_Qty"].sum())
-            aggregated_insights["summary_stats"]["avg_net_sales"] = float(df["Net_Sales_Qty"].mean())
+            aggregated_insights["summary_stats"]["total_net_sales"] = safe_float(df["Net_Sales_Qty"].sum())
+            aggregated_insights["summary_stats"]["avg_net_sales"] = safe_float(df["Net_Sales_Qty"].mean())
         
         if "Returns_Q" in df.columns:
-            aggregated_insights["summary_stats"]["total_returns"] = float(df["Returns_Q"].sum())
+            aggregated_insights["summary_stats"]["total_returns"] = safe_float(df["Returns_Q"].sum())
         
         # Aggregated data by Year (for trends)
         if "Year" in df.columns and "Sales_Qty" in df.columns:
@@ -2111,33 +2119,45 @@ async def complete_chunked_upload(
             monthly_data = df[df["Year"] == latest_year].groupby("Month")["Sales_Qty"].sum().to_dict()
             aggregated_insights["monthly_sales"] = {str(int(k)): float(v) for k, v in monthly_data.items()}
         
-        # Store ONLY aggregated insights (NOT raw 760,000 records!)
-        await db.aggregated_data.update_one(
-            {"tenant_id": tenant_id},
-            {"$set": aggregated_insights},
-            upsert=True
-        )
+        # Store ONLY aggregated insights (NOT raw 760,000 records!) - with retry logic
+        max_retries = 3
+        for attempt in range(max_retries):
+            try:
+                await db.aggregated_data.update_one(
+                    {"tenant_id": tenant_id},
+                    {"$set": aggregated_insights},
+                    upsert=True
+                )
+                
+                logger.info(f"Stored aggregated insights for {total_records} records (raw data discarded)")
+                
+                # Update tenant info
+                await db.tenants.update_one(
+                    {"id": tenant_id},
+                    {"$set": {
+                        "data_quality_score": float(quality_score), 
+                        "last_upload": datetime.now(timezone.utc).isoformat(), 
+                        "records_count": int(total_records),
+                        "has_data": True
+                    }}
+                )
+                
+                # Update upload session status
+                await db.upload_sessions.update_one(
+                    {"id": data.upload_id},
+                    {"$set": {"status": "completed", "completed_at": datetime.now(timezone.utc).isoformat()}}
+                )
+                break  # Success
+            except Exception as db_error:
+                logger.warning(f"Database operation attempt {attempt + 1} failed: {db_error}")
+                if attempt == max_retries - 1:
+                    raise HTTPException(status_code=500, detail=f"Database error: {str(db_error)}")
+                await asyncio.sleep(0.5)
         
-        logger.info(f"Stored aggregated insights for {total_records} records (raw data discarded)")
-        
-        # Update tenant info
-        await db.tenants.update_one(
-            {"id": tenant_id},
-            {"$set": {
-                "data_quality_score": quality_score, 
-                "last_upload": datetime.now(timezone.utc).isoformat(), 
-                "records_count": total_records,
-                "has_data": True
-            }}
-        )
-        
-        # Update upload session status
-        await db.upload_sessions.update_one(
-            {"id": data.upload_id},
-            {"$set": {"status": "completed", "completed_at": datetime.now(timezone.utc).isoformat()}}
-        )
-        
-        await log_activity(tenant_id, user['id'], "upload_chunked", {"records": total_records, "quality_score": quality_score, "file_size_mb": round(file_size_mb, 2)})
+        try:
+            await log_activity(tenant_id, user['id'], "upload_chunked", {"records": int(total_records), "quality_score": float(quality_score), "file_size_mb": round(file_size_mb, 2)})
+        except Exception as log_error:
+            logger.warning(f"Activity log failed (non-critical): {log_error}")
         
         result = DataQualityResponse(
             total_records=int(total_records),
@@ -2231,36 +2251,61 @@ async def upload_sales_data(tenant_id: str, file: UploadFile = File(...), user: 
         "summary_stats": {}
     }
     
-    # Calculate summary statistics
+    # Calculate summary statistics - with NaN protection
+    def safe_float(val):
+        """Convert to float, return 0.0 if NaN"""
+        try:
+            result = float(val)
+            return 0.0 if pd.isna(result) else result
+        except:
+            return 0.0
+    
     if "Sales_Qty" in df.columns:
-        aggregated_insights["summary_stats"]["total_sales"] = float(df["Sales_Qty"].sum())
-        aggregated_insights["summary_stats"]["avg_sales"] = float(df["Sales_Qty"].mean())
+        aggregated_insights["summary_stats"]["total_sales"] = safe_float(df["Sales_Qty"].sum())
+        aggregated_insights["summary_stats"]["avg_sales"] = safe_float(df["Sales_Qty"].mean())
     if "Net_Sales_Qty" in df.columns:
-        aggregated_insights["summary_stats"]["total_net_sales"] = float(df["Net_Sales_Qty"].sum())
+        aggregated_insights["summary_stats"]["total_net_sales"] = safe_float(df["Net_Sales_Qty"].sum())
     if "Returns_Q" in df.columns:
-        aggregated_insights["summary_stats"]["total_returns"] = float(df["Returns_Q"].sum())
+        aggregated_insights["summary_stats"]["total_returns"] = safe_float(df["Returns_Q"].sum())
     
-    # Yearly/Regional/Brand aggregations - convert keys to native Python
+    # Yearly/Regional/Brand aggregations - convert keys to native Python with NaN protection
+    def safe_dict(data_dict):
+        """Convert dict values to float, filtering out NaN"""
+        return {str(k): safe_float(v) for k, v in data_dict.items() if not pd.isna(k)}
+    
     if "Year" in df.columns and "Sales_Qty" in df.columns:
-        aggregated_insights["yearly_sales"] = {str(int(k)): float(v) for k, v in df.groupby("Year")["Sales_Qty"].sum().to_dict().items()}
+        yearly_data = df.groupby("Year")["Sales_Qty"].sum().to_dict()
+        aggregated_insights["yearly_sales"] = {str(int(k)): safe_float(v) for k, v in yearly_data.items() if not pd.isna(k)}
     if "Region" in df.columns and "Sales_Qty" in df.columns:
-        aggregated_insights["regional_sales"] = {str(k): float(v) for k, v in df.groupby("Region")["Sales_Qty"].sum().to_dict().items()}
+        aggregated_insights["regional_sales"] = safe_dict(df.groupby("Region")["Sales_Qty"].sum().to_dict())
     if "Brand" in df.columns and "Sales_Qty" in df.columns:
-        aggregated_insights["brand_sales"] = {str(k): float(v) for k, v in df.groupby("Brand")["Sales_Qty"].sum().nlargest(50).to_dict().items()}
+        aggregated_insights["brand_sales"] = safe_dict(df.groupby("Brand")["Sales_Qty"].sum().nlargest(50).to_dict())
     
-    # Store ONLY aggregated insights
-    await db.aggregated_data.update_one(
-        {"tenant_id": tenant_id},
-        {"$set": aggregated_insights},
-        upsert=True
-    )
+    # Store ONLY aggregated insights - with retry logic for reliability
+    max_retries = 3
+    for attempt in range(max_retries):
+        try:
+            await db.aggregated_data.update_one(
+                {"tenant_id": tenant_id},
+                {"$set": aggregated_insights},
+                upsert=True
+            )
+            
+            await db.tenants.update_one(
+                {"id": tenant_id},
+                {"$set": {"data_quality_score": float(quality_score), "last_upload": datetime.now(timezone.utc).isoformat(), "records_count": int(total_records), "has_data": True}}
+            )
+            break  # Success, exit retry loop
+        except Exception as db_error:
+            logger.warning(f"Database operation attempt {attempt + 1} failed: {db_error}")
+            if attempt == max_retries - 1:
+                raise HTTPException(status_code=500, detail=f"Database error after {max_retries} attempts: {str(db_error)}")
+            await asyncio.sleep(0.5)  # Wait before retry
     
-    await db.tenants.update_one(
-        {"id": tenant_id},
-        {"$set": {"data_quality_score": quality_score, "last_upload": datetime.now(timezone.utc).isoformat(), "records_count": total_records, "has_data": True}}
-    )
-    
-    await log_activity(tenant_id, user['id'], "upload", {"records": total_records, "quality_score": quality_score, "file_size_mb": round(file_size_mb, 2)})
+    try:
+        await log_activity(tenant_id, user['id'], "upload", {"records": int(total_records), "quality_score": float(quality_score), "file_size_mb": round(file_size_mb, 2)})
+    except Exception as log_error:
+        logger.warning(f"Activity log failed (non-critical): {log_error}")
     
     return DataQualityResponse(
         total_records=int(total_records),
