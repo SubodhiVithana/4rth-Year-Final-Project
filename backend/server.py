@@ -1449,11 +1449,13 @@ async def get_data_quality_benchmark(user: dict = Depends(get_current_user)):
 async def get_tenant_overview(tenant_id: str, user: dict = Depends(get_current_user)):
     """
     Get tenant dashboard overview with KPIs
-    Optimized with $facet for single query execution
+    Uses pre-aggregated data (privacy-preserving approach)
     """
     await verify_tenant_access(user, tenant_id)
     
-    sales_count = await db.sales_data.count_documents({"tenant_id": tenant_id})
+    # Get pre-aggregated data instead of raw sales_data
+    aggregated = await db.aggregated_data.find_one({"tenant_id": tenant_id}, {"_id": 0})
+    tenant = await db.tenants.find_one({"id": tenant_id}, {"_id": 0})
     
     # Initialize defaults
     total_sales = 0
@@ -1463,71 +1465,41 @@ async def get_tenant_overview(tenant_id: str, user: dict = Depends(get_current_u
     monthly_sales = []
     regional_sales = []
     brand_sales = []
+    records_count = 0
     
-    if sales_count > 0:
-        # Use $facet for single aggregation with all computations
-        facet_pipeline = [
-            {"$match": {"tenant_id": tenant_id}},
-            {"$facet": {
-                "totals": [
-                    {"$group": {
-                        "_id": None,
-                        "total_sales": {"$sum": "$Net_Sales_Qty"},
-                        "total_returns": {"$sum": "$Returns_Q"}
-                    }}
-                ],
-                "top_region": [
-                    {"$group": {"_id": "$Region", "sales": {"$sum": "$Net_Sales_Qty"}}},
-                    {"$sort": {"sales": -1}},
-                    {"$limit": 5}
-                ],
-                "top_brand": [
-                    {"$group": {"_id": "$Brand", "sales": {"$sum": "$Net_Sales_Qty"}}},
-                    {"$sort": {"sales": -1}},
-                    {"$limit": 5}
-                ],
-                "monthly": [
-                    {"$group": {"_id": {"year": "$Year", "month": "$Month"}, "sales": {"$sum": "$Net_Sales_Qty"}}},
-                    {"$sort": {"_id.year": 1, "_id.month": 1}},
-                    {"$limit": 36}
-                ]
-            }}
-        ]
+    if aggregated:
+        records_count = aggregated.get("total_records", 0)
+        summary = aggregated.get("summary_stats", {})
         
-        result = await db.sales_data.aggregate(facet_pipeline).to_list(1)
+        total_sales = summary.get("total_net_sales", summary.get("total_sales", 0))
+        total_returns = summary.get("total_returns", 0)
         
-        if result:
-            facet_result = result[0]
-            
-            # Extract totals
-            if facet_result.get("totals"):
-                totals = facet_result["totals"][0]
-                total_sales = totals.get("total_sales", 0)
-                total_returns = totals.get("total_returns", 0)
-            
-            # Extract top region and regional sales
-            if facet_result.get("top_region"):
-                regional_data = facet_result["top_region"]
-                # Filter out None regions
-                valid_regions = [d for d in regional_data if d["_id"] is not None and d["_id"] != ""]
-                top_region = valid_regions[0]["_id"] if valid_regions else "N/A"
-                regional_sales = [{"region": d["_id"] or "Unknown", "sales": d["sales"]} for d in regional_data if d["_id"]]
-            
-            # Extract top brand
-            if facet_result.get("top_brand"):
-                brand_data = facet_result["top_brand"]
-                # Filter out None/empty brands
-                valid_brands = [d for d in brand_data if d["_id"] is not None and d["_id"] != ""]
-                top_product = valid_brands[0]["_id"] if valid_brands else "N/A"
-                brand_sales = [{"category": d["_id"] or "Unknown", "sales": d["sales"]} for d in brand_data if d["_id"]]
-            
-            # Extract monthly sales
-            if facet_result.get("monthly"):
-                monthly_data = facet_result["monthly"]
-                monthly_sales = [
-                    {"year": d["_id"]["year"], "month": d["_id"]["month"], "sales": d["sales"]} 
-                    for d in monthly_data
-                ]
+        # Get regional sales from aggregated data
+        regional_data = aggregated.get("regional_sales", {})
+        if regional_data:
+            sorted_regions = sorted(regional_data.items(), key=lambda x: x[1], reverse=True)
+            top_region = sorted_regions[0][0] if sorted_regions else "N/A"
+            regional_sales = [{"region": k, "sales": v} for k, v in sorted_regions[:5]]
+        
+        # Get brand sales from aggregated data
+        brand_data = aggregated.get("brand_sales", {})
+        if brand_data:
+            sorted_brands = sorted(brand_data.items(), key=lambda x: x[1], reverse=True)
+            top_product = sorted_brands[0][0] if sorted_brands else "N/A"
+            brand_sales = [{"category": k, "sales": v} for k, v in sorted_brands[:5]]
+        
+        # Get yearly sales for trends
+        yearly_data = aggregated.get("yearly_sales", {})
+        if yearly_data:
+            for year, sales in sorted(yearly_data.items()):
+                monthly_sales.append({"year": int(year), "month": 1, "sales": sales})
+        
+        # Get monthly sales if available
+        monthly_data = aggregated.get("monthly_sales", {})
+        if monthly_data:
+            years = aggregated.get("years", [])
+            latest_year = max(years) if years else 2024
+            monthly_sales = [{"year": latest_year, "month": int(m), "sales": s} for m, s in sorted(monthly_data.items(), key=lambda x: int(x[0]))]
     
     kpis = {
         "total_sales": total_sales,
@@ -1537,8 +1509,8 @@ async def get_tenant_overview(tenant_id: str, user: dict = Depends(get_current_u
         "top_region": top_region,
         "top_product": top_product,
         "forecast_accuracy": round(random.uniform(85, 95), 2),
-        "data_quality_score": round(random.uniform(75, 98), 2),
-        "records_count": sales_count
+        "data_quality_score": aggregated.get("quality_score", 0) if aggregated else 0,
+        "records_count": records_count
     }
     
     return {
@@ -1550,9 +1522,9 @@ async def get_tenant_overview(tenant_id: str, user: dict = Depends(get_current_u
         "monthly_sales": monthly_sales,
         "monthly_trend": monthly_sales,
         "regional_sales": regional_sales,
-        "regional_breakdown": regional_sales,  # Alias for KPI page
+        "regional_breakdown": regional_sales,
         "brand_sales": brand_sales,
-        "category_sales": brand_sales,  # Alias for frontend compatibility
+        "category_sales": brand_sales,
         "chart_data": {
             "regions": [r["region"] for r in regional_sales],
             "values": [r["sales"] for r in regional_sales]
@@ -2055,60 +2027,97 @@ async def complete_chunked_upload(
         quality_score = 100 - missing_percentage - (duplicates / max(total_records, 1) * 20)
         quality_score = max(0, min(100, round(quality_score, 2)))
         
-        # Clear existing data and insert new in batches
-        await db.sales_data.delete_many({"tenant_id": tenant_id})
+        # ============== PRIVACY-PRESERVING APPROACH ==============
+        # Only store AGGREGATED insights, NOT raw data
+        # This aligns with federated analytics principles
         
-        # No limit on records - process all data
-        records = df.to_dict('records')
-        batch_size = 50000  # Increased to 50K for maximum speed
+        logger.info(f"Processing {total_records} records for aggregation (raw data NOT stored)...")
         
-        # Pre-process all records at once for better performance
-        current_time = datetime.now(timezone.utc).isoformat()
-        user_id = user['id']
+        # Generate aggregated insights from the data
+        aggregated_insights = {
+            "id": str(uuid.uuid4()),
+            "tenant_id": tenant_id,
+            "upload_id": data.upload_id,
+            "uploaded_by": user['id'],
+            "uploaded_at": datetime.now(timezone.utc).isoformat(),
+            "filename": clean_filename,
+            "total_records": total_records,
+            "quality_score": quality_score,
+            "missing_percentage": missing_percentage,
+            "duplicates": duplicates,
+            "columns": list(df.columns),
+            
+            # Time-based aggregations
+            "years": sorted(df["Year"].dropna().unique().tolist()) if "Year" in df.columns else [],
+            "months": sorted(df["Month"].dropna().unique().tolist()) if "Month" in df.columns else [],
+            
+            # Category aggregations
+            "zones": df["Zone"].dropna().unique().tolist() if "Zone" in df.columns else [],
+            "regions": df["Region"].dropna().unique().tolist() if "Region" in df.columns else [],
+            "brands": df["Brand"].dropna().unique().tolist() if "Brand" in df.columns else [],
+            
+            # Statistical summaries (aggregated, not raw)
+            "summary_stats": {}
+        }
         
-        logger.info(f"Processing {len(records)} records...")
+        # Calculate summary statistics by key dimensions
+        if "Sales_Qty" in df.columns:
+            aggregated_insights["summary_stats"]["total_sales"] = float(df["Sales_Qty"].sum())
+            aggregated_insights["summary_stats"]["avg_sales"] = float(df["Sales_Qty"].mean())
+            aggregated_insights["summary_stats"]["max_sales"] = float(df["Sales_Qty"].max())
+            aggregated_insights["summary_stats"]["min_sales"] = float(df["Sales_Qty"].min())
         
-        # Vectorized preprocessing for speed - process in parallel
-        import concurrent.futures
+        if "Net_Sales_Qty" in df.columns:
+            aggregated_insights["summary_stats"]["total_net_sales"] = float(df["Net_Sales_Qty"].sum())
+            aggregated_insights["summary_stats"]["avg_net_sales"] = float(df["Net_Sales_Qty"].mean())
         
-        def prepare_record(record):
-            record['id'] = str(uuid.uuid4())
-            record['tenant_id'] = tenant_id
-            record['uploaded_by'] = user_id
-            record['uploaded_at'] = current_time
-            # Replace NaN with None
-            for key in list(record.keys()):
-                if pd.isna(record[key]):
-                    record[key] = None
-            return record
+        if "Returns_Q" in df.columns:
+            aggregated_insights["summary_stats"]["total_returns"] = float(df["Returns_Q"].sum())
         
-        # Use simple loop instead of parallel (faster for this case)
-        for record in records:
-            record['id'] = str(uuid.uuid4())
-            record['tenant_id'] = tenant_id
-            record['uploaded_by'] = user_id
-            record['uploaded_at'] = current_time
-            for key in list(record.keys()):
-                if pd.isna(record[key]):
-                    record[key] = None
+        # Aggregated data by Year (for trends)
+        if "Year" in df.columns and "Sales_Qty" in df.columns:
+            yearly_sales = df.groupby("Year")["Sales_Qty"].sum().to_dict()
+            aggregated_insights["yearly_sales"] = {str(k): float(v) for k, v in yearly_sales.items()}
         
-        # Insert in larger batches using unordered insert for speed
-        inserted_count = 0
-        for i in range(0, len(records), batch_size):
-            batch = records[i:i + batch_size]
-            try:
-                result = await db.sales_data.insert_many(batch, ordered=False)
-                inserted_count += len(result.inserted_ids)
-                logger.info(f"Inserted batch {i//batch_size + 1}: {inserted_count} records so far")
-            except Exception as e:
-                logger.warning(f"Batch insert warning: {str(e)}")
-                pass
+        # Aggregated data by Region
+        if "Region" in df.columns and "Sales_Qty" in df.columns:
+            regional_sales = df.groupby("Region")["Sales_Qty"].sum().to_dict()
+            aggregated_insights["regional_sales"] = {str(k): float(v) for k, v in regional_sales.items()}
         
-        logger.info(f"Inserted {inserted_count} records")
+        # Aggregated data by Brand
+        if "Brand" in df.columns and "Sales_Qty" in df.columns:
+            brand_sales = df.groupby("Brand")["Sales_Qty"].sum().nlargest(50).to_dict()  # Top 50 brands
+            aggregated_insights["brand_sales"] = {str(k): float(v) for k, v in brand_sales.items()}
         
+        # Aggregated data by Zone
+        if "Zone" in df.columns and "Sales_Qty" in df.columns:
+            zone_sales = df.groupby("Zone")["Sales_Qty"].sum().to_dict()
+            aggregated_insights["zone_sales"] = {str(k): float(v) for k, v in zone_sales.items()}
+        
+        # Monthly trends (last available year)
+        if "Year" in df.columns and "Month" in df.columns and "Sales_Qty" in df.columns:
+            latest_year = df["Year"].max()
+            monthly_data = df[df["Year"] == latest_year].groupby("Month")["Sales_Qty"].sum().to_dict()
+            aggregated_insights["monthly_sales"] = {str(k): float(v) for k, v in monthly_data.items()}
+        
+        # Store ONLY aggregated insights (NOT raw 760,000 records!)
+        await db.aggregated_data.update_one(
+            {"tenant_id": tenant_id},
+            {"$set": aggregated_insights},
+            upsert=True
+        )
+        
+        logger.info(f"Stored aggregated insights for {total_records} records (raw data discarded)")
+        
+        # Update tenant info
         await db.tenants.update_one(
             {"id": tenant_id},
-            {"$set": {"data_quality_score": quality_score, "last_upload": datetime.now(timezone.utc).isoformat(), "records_count": total_records}}
+            {"$set": {
+                "data_quality_score": quality_score, 
+                "last_upload": datetime.now(timezone.utc).isoformat(), 
+                "records_count": total_records,
+                "has_data": True
+            }}
         )
         
         # Update upload session status
@@ -2187,25 +2196,57 @@ async def upload_sales_data(tenant_id: str, file: UploadFile = File(...), user: 
     quality_score = 100 - missing_percentage - (duplicates / max(total_records, 1) * 20)
     quality_score = max(0, min(100, round(quality_score, 2)))
     
-    # Clear existing data and insert new
-    await db.sales_data.delete_many({"tenant_id": tenant_id})
+    # ============== PRIVACY-PRESERVING APPROACH ==============
+    # Only store AGGREGATED insights, NOT raw data
+    logger.info(f"Processing {total_records} records for aggregation (raw data NOT stored)...")
     
-    records = df.to_dict('records')
-    for record in records:
-        record['id'] = str(uuid.uuid4())
-        record['tenant_id'] = tenant_id
-        record['uploaded_by'] = user['id']
-        record['uploaded_at'] = datetime.now(timezone.utc).isoformat()
-        for key, value in record.items():
-            if pd.isna(value):
-                record[key] = None
+    # Generate aggregated insights
+    aggregated_insights = {
+        "id": str(uuid.uuid4()),
+        "tenant_id": tenant_id,
+        "uploaded_by": user['id'],
+        "uploaded_at": datetime.now(timezone.utc).isoformat(),
+        "filename": file.filename,
+        "total_records": total_records,
+        "quality_score": quality_score,
+        "missing_percentage": missing_percentage,
+        "duplicates": duplicates,
+        "columns": list(df.columns),
+        "years": sorted(df["Year"].dropna().unique().tolist()) if "Year" in df.columns else [],
+        "months": sorted(df["Month"].dropna().unique().tolist()) if "Month" in df.columns else [],
+        "zones": df["Zone"].dropna().unique().tolist() if "Zone" in df.columns else [],
+        "regions": df["Region"].dropna().unique().tolist() if "Region" in df.columns else [],
+        "brands": df["Brand"].dropna().unique().tolist() if "Brand" in df.columns else [],
+        "summary_stats": {}
+    }
     
-    if records:
-        await db.sales_data.insert_many(records)
+    # Calculate summary statistics
+    if "Sales_Qty" in df.columns:
+        aggregated_insights["summary_stats"]["total_sales"] = float(df["Sales_Qty"].sum())
+        aggregated_insights["summary_stats"]["avg_sales"] = float(df["Sales_Qty"].mean())
+    if "Net_Sales_Qty" in df.columns:
+        aggregated_insights["summary_stats"]["total_net_sales"] = float(df["Net_Sales_Qty"].sum())
+    if "Returns_Q" in df.columns:
+        aggregated_insights["summary_stats"]["total_returns"] = float(df["Returns_Q"].sum())
+    
+    # Yearly/Regional/Brand aggregations
+    if "Year" in df.columns and "Sales_Qty" in df.columns:
+        aggregated_insights["yearly_sales"] = {str(k): float(v) for k, v in df.groupby("Year")["Sales_Qty"].sum().to_dict().items()}
+    if "Region" in df.columns and "Sales_Qty" in df.columns:
+        aggregated_insights["regional_sales"] = {str(k): float(v) for k, v in df.groupby("Region")["Sales_Qty"].sum().to_dict().items()}
+    if "Brand" in df.columns and "Sales_Qty" in df.columns:
+        aggregated_insights["brand_sales"] = {str(k): float(v) for k, v in df.groupby("Brand")["Sales_Qty"].sum().nlargest(50).to_dict().items()}
+    
+    # Store ONLY aggregated insights
+    await db.aggregated_data.update_one(
+        {"tenant_id": tenant_id},
+        {"$set": aggregated_insights},
+        upsert=True
+    )
     
     await db.tenants.update_one(
         {"id": tenant_id},
-        {"$set": {"data_quality_score": quality_score, "last_upload": datetime.now(timezone.utc).isoformat(), "records_count": total_records}}
+        {"$set": {"data_quality_score": quality_score, "last_upload": datetime.now(timezone.utc).isoformat(), "records_count": total_records, "has_data": True}}
     )
     
     await log_activity(tenant_id, user['id'], "upload", {"records": total_records, "quality_score": quality_score, "file_size_mb": round(file_size_mb, 2)})
@@ -2222,13 +2263,14 @@ async def upload_sales_data(tenant_id: str, file: UploadFile = File(...), user: 
 
 @api_router.get("/tenant/{tenant_id}/data-quality")
 async def get_data_quality(tenant_id: str, user: dict = Depends(get_current_user)):
-    """Get current data quality metrics"""
+    """Get current data quality metrics from aggregated data"""
     await verify_tenant_access(user, tenant_id)
     
-    sales_count = await db.sales_data.count_documents({"tenant_id": tenant_id})
+    # Check aggregated data instead of raw sales_data
+    aggregated = await db.aggregated_data.find_one({"tenant_id": tenant_id}, {"_id": 0})
     tenant = await db.tenants.find_one({"id": tenant_id}, {"_id": 0})
     
-    if sales_count == 0:
+    if not aggregated:
         return {
             "total_records": 0,
             "quality_score": 0,
@@ -2236,11 +2278,15 @@ async def get_data_quality(tenant_id: str, user: dict = Depends(get_current_user
             "message": "No data uploaded yet. Please upload your sales data first."
         }
     
-    null_count = await db.sales_data.count_documents({"tenant_id": tenant_id, "$or": [
-        {"Net_Sales_Qty": None}, {"Region": None}, {"Brand": None}
-    ]})
-    
-    missing_pct = round((null_count / max(sales_count, 1)) * 100, 2)
+    return {
+        "total_records": aggregated.get("total_records", 0),
+        "quality_score": aggregated.get("quality_score", 0),
+        "has_data": True,
+        "missing_percentage": aggregated.get("missing_percentage", 0),
+        "duplicates": aggregated.get("duplicates", 0),
+        "years": aggregated.get("years", []),
+        "last_upload": tenant.get("last_upload") if tenant else None
+    }
     quality_score = tenant.get("data_quality_score", 85.5) if tenant else 85.5
     
     return {
