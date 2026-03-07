@@ -15,7 +15,7 @@ import hashlib
 import os
 
 # Base URL for API testing
-BASE_URL = os.environ.get('VITE_BACKEND_URL', 'https://auth-secure-6.preview.emergentagent.com').rstrip('/')
+BASE_URL = os.environ.get('VITE_BACKEND_URL', 'https://intellica-bi.preview.emergentagent.com').rstrip('/')
 
 # Test credentials
 TEST_EMAIL = "admin@testmfg.com"

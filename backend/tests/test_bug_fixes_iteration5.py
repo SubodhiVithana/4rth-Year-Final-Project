@@ -12,7 +12,7 @@ import requests
 import hashlib
 import os
 
-BASE_URL = os.environ.get('VITE_BACKEND_URL', 'https://auth-secure-6.preview.emergentagent.com').rstrip('/')
+BASE_URL = os.environ.get('VITE_BACKEND_URL', 'https://intellica-bi.preview.emergentagent.com').rstrip('/')
 
 # Test credentials from previous iterations
 TEST_EMAIL = "b2bintellica.demo@gmail.com"
