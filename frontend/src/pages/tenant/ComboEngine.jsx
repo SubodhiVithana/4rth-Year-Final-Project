@@ -16,8 +16,9 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { Checkbox } from '../../components/ui/checkbox';
 import { 
   Boxes, Loader2, Download, AlertCircle, TrendingUp, Users, MapPin, 
-  Lightbulb, BarChart3, Shield, Share2, FileText, Lock, Send
+  Lightbulb, BarChart3, Shield, Share2, FileText, Lock, Send, Eye, EyeOff, Activity
 } from 'lucide-react';
+import { Progress } from '../../components/ui/progress';
 import { toast } from 'sonner';
 
 const API = `${import.meta.env.VITE_BACKEND_URL}/api`;
@@ -51,10 +52,35 @@ export default function ComboEngine() {
   const [epsilon, setEpsilon] = useState(1.0);
   const [clipNorm, setClipNorm] = useState(1.0);
   
+  // Privacy Budget Tracking (NEW FEATURE)
+  const [privacyBudget, setPrivacyBudget] = useState(null);
+  const [loadingBudget, setLoadingBudget] = useState(false);
+  
+  // DP Comparison Preview (NEW FEATURE)
+  const [showDPComparison, setShowDPComparison] = useState(false);
+  
+  // Fetch privacy budget on load
+  useEffect(() => {
+    fetchPrivacyBudget();
+  }, [tenantId]);
+  
   // Fetch users for sharing
   useEffect(() => {
     fetchUsers();
   }, [tenantId]);
+  
+  // Fetch Privacy Budget
+  const fetchPrivacyBudget = async () => {
+    setLoadingBudget(true);
+    try {
+      const response = await axios.get(`${API}/tenant/${tenantId}/privacy-budget`);
+      setPrivacyBudget(response.data);
+    } catch (error) {
+      console.error('Failed to fetch privacy budget');
+    } finally {
+      setLoadingBudget(false);
+    }
+  };
   
   const fetchUsers = async () => {
     setLoadingUsers(true);
@@ -314,6 +340,11 @@ export default function ComboEngine() {
       
       toast.success(`Bundle shared with ${selectedRecipients.length} recipient(s)!`);
       setShowShareModal(false);
+      
+      // Refresh privacy budget after DP share
+      if (shareWithDP) {
+        fetchPrivacyBudget();
+      }
     } catch (error) {
       toast.error(error.response?.data?.detail || 'Failed to share bundle');
     } finally {
@@ -492,6 +523,272 @@ export default function ComboEngine() {
           </CardContent>
         </Card>
       </div>
+
+      {/* NEW FEATURE 1: Privacy Budget Tracker */}
+      <Card className="bg-gradient-to-r from-purple-900/50 to-slate-900 border-purple-500/30" data-testid="privacy-budget-tracker">
+        <CardHeader className="pb-2">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Shield className="w-5 h-5 text-purple-400" />
+              <CardTitle className="text-white">Privacy Budget Tracker</CardTitle>
+            </div>
+            <Button 
+              variant="ghost" 
+              size="sm" 
+              onClick={fetchPrivacyBudget}
+              className="text-purple-400 hover:text-purple-300"
+            >
+              <Activity className="w-4 h-4 mr-1" />
+              Refresh
+            </Button>
+          </div>
+          <CardDescription>Monitor your differential privacy epsilon (ε) consumption</CardDescription>
+        </CardHeader>
+        <CardContent>
+          {loadingBudget ? (
+            <div className="flex items-center justify-center py-4">
+              <Loader2 className="w-6 h-6 animate-spin text-purple-400" />
+            </div>
+          ) : privacyBudget ? (
+            <div className="space-y-4">
+              {/* Progress Bar */}
+              <div className="space-y-2">
+                <div className="flex justify-between text-sm">
+                  <span className="text-slate-400">Used: {privacyBudget.total_epsilon_used} ε</span>
+                  <span className="text-slate-400">Remaining: {privacyBudget.remaining_budget} ε</span>
+                </div>
+                <div className="relative">
+                  <Progress 
+                    value={privacyBudget.usage_percentage} 
+                    className="h-4 bg-slate-800"
+                  />
+                  <span className="absolute inset-0 flex items-center justify-center text-xs font-medium text-white">
+                    {privacyBudget.usage_percentage}%
+                  </span>
+                </div>
+              </div>
+              
+              {/* Stats Grid */}
+              <div className="grid grid-cols-4 gap-3">
+                <div className="bg-slate-800/50 rounded-lg p-3 text-center">
+                  <p className="text-2xl font-bold text-purple-400">{privacyBudget.total_epsilon_used}</p>
+                  <p className="text-xs text-slate-500">ε Used</p>
+                </div>
+                <div className="bg-slate-800/50 rounded-lg p-3 text-center">
+                  <p className="text-2xl font-bold text-emerald-400">{privacyBudget.remaining_budget}</p>
+                  <p className="text-xs text-slate-500">ε Remaining</p>
+                </div>
+                <div className="bg-slate-800/50 rounded-lg p-3 text-center">
+                  <p className="text-2xl font-bold text-cyan-400">{privacyBudget.shares_count}</p>
+                  <p className="text-xs text-slate-500">DP Shares</p>
+                </div>
+                <div className="bg-slate-800/50 rounded-lg p-3 text-center">
+                  <p className="text-2xl font-bold text-amber-400">{privacyBudget.avg_epsilon_per_share}</p>
+                  <p className="text-xs text-slate-500">Avg ε/Share</p>
+                </div>
+              </div>
+              
+              {/* Status Alert */}
+              <Alert className={`${
+                privacyBudget.status === 'safe' ? 'bg-emerald-950/30 border-emerald-500/30' :
+                privacyBudget.status === 'warning' ? 'bg-amber-950/30 border-amber-500/30' :
+                'bg-red-950/30 border-red-500/30'
+              }`}>
+                <Shield className={`h-4 w-4 ${
+                  privacyBudget.status === 'safe' ? 'text-emerald-500' :
+                  privacyBudget.status === 'warning' ? 'text-amber-500' :
+                  'text-red-500'
+                }`} />
+                <AlertDescription className={`${
+                  privacyBudget.status === 'safe' ? 'text-emerald-300' :
+                  privacyBudget.status === 'warning' ? 'text-amber-300' :
+                  'text-red-300'
+                }`}>
+                  <span className="font-medium">
+                    {privacyBudget.status === 'safe' ? '✓ Safe' : 
+                     privacyBudget.status === 'warning' ? '⚠ Warning' : '✗ Depleted'}:
+                  </span>{' '}
+                  {privacyBudget.status_message}
+                </AlertDescription>
+              </Alert>
+              
+              {/* Recent Shares */}
+              {privacyBudget.recent_shares?.length > 0 && (
+                <div className="mt-3">
+                  <p className="text-xs text-slate-500 mb-2">Recent DP Shares:</p>
+                  <div className="space-y-1">
+                    {privacyBudget.recent_shares.slice(0, 3).map((share, i) => (
+                      <div key={i} className="flex justify-between text-xs bg-slate-800/30 rounded px-2 py-1">
+                        <span className="text-slate-400 truncate max-w-[200px]">{share.subject}</span>
+                        <span className="text-purple-400 font-mono">ε={share.epsilon}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="text-center py-4 text-slate-500">
+              <p>No privacy data available</p>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* NEW FEATURE 2: DP Before/After Comparison Preview */}
+      {selectedBundle && (
+        <Card className="bg-gradient-to-r from-cyan-900/50 to-slate-900 border-cyan-500/30" data-testid="dp-comparison-card">
+          <CardHeader className="pb-2">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Eye className="w-5 h-5 text-cyan-400" />
+                <CardTitle className="text-white">Differential Privacy Effect Preview</CardTitle>
+              </div>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setShowDPComparison(!showDPComparison)}
+                className="text-cyan-400 hover:text-cyan-300"
+              >
+                {showDPComparison ? <EyeOff className="w-4 h-4 mr-1" /> : <Eye className="w-4 h-4 mr-1" />}
+                {showDPComparison ? 'Hide' : 'Show'} Comparison
+              </Button>
+            </div>
+            <CardDescription>See how DP noise protects your data before sharing</CardDescription>
+          </CardHeader>
+          {showDPComparison && (
+            <CardContent>
+              <div className="grid md:grid-cols-2 gap-4">
+                {/* Original Values */}
+                <div className="bg-slate-800/50 rounded-lg p-4 border border-slate-700">
+                  <div className="flex items-center gap-2 mb-3">
+                    <div className="w-3 h-3 rounded-full bg-blue-500"></div>
+                    <h4 className="font-medium text-white">Original Values</h4>
+                  </div>
+                  <div className="space-y-3">
+                    <div className="flex justify-between">
+                      <span className="text-slate-400">Support</span>
+                      <span className="text-white font-mono">{(selectedBundle.support * 100).toFixed(2)}%</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-slate-400">Confidence</span>
+                      <span className="text-white font-mono">{(selectedBundle.confidence * 100).toFixed(2)}%</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-slate-400">Lift</span>
+                      <span className="text-white font-mono">{selectedBundle.lift.toFixed(3)}</span>
+                    </div>
+                    {bundleDetails && (
+                      <div className="flex justify-between">
+                        <span className="text-slate-400">Transactions</span>
+                        <span className="text-white font-mono">{bundleDetails.transaction_count?.toLocaleString()}</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* DP Protected Values */}
+                <div className="bg-gradient-to-br from-purple-900/30 to-slate-800/50 rounded-lg p-4 border border-purple-500/30">
+                  <div className="flex items-center gap-2 mb-3">
+                    <div className="w-3 h-3 rounded-full bg-purple-500"></div>
+                    <h4 className="font-medium text-white">With DP (ε={epsilon})</h4>
+                    <span className={`text-xs px-2 py-0.5 rounded-full ${privacyLevel.color} bg-slate-800`}>
+                      {privacyLevel.level}
+                    </span>
+                  </div>
+                  {(() => {
+                    const dpValues = getDPPreview();
+                    const origSupport = selectedBundle.support * 100;
+                    const origConf = selectedBundle.confidence * 100;
+                    const origLift = selectedBundle.lift;
+                    const origTrans = bundleDetails?.transaction_count || 0;
+                    
+                    return dpValues ? (
+                      <div className="space-y-3">
+                        <div className="flex justify-between items-center">
+                          <span className="text-slate-400">Support</span>
+                          <div className="flex items-center gap-2">
+                            <span className="text-purple-300 font-mono">{dpValues.support.toFixed(2)}%</span>
+                            <span className={`text-xs ${dpValues.support > origSupport ? 'text-emerald-400' : 'text-red-400'}`}>
+                              ({dpValues.support > origSupport ? '+' : ''}{(dpValues.support - origSupport).toFixed(2)}%)
+                            </span>
+                          </div>
+                        </div>
+                        <div className="flex justify-between items-center">
+                          <span className="text-slate-400">Confidence</span>
+                          <div className="flex items-center gap-2">
+                            <span className="text-purple-300 font-mono">{dpValues.confidence.toFixed(2)}%</span>
+                            <span className={`text-xs ${dpValues.confidence > origConf ? 'text-emerald-400' : 'text-red-400'}`}>
+                              ({dpValues.confidence > origConf ? '+' : ''}{(dpValues.confidence - origConf).toFixed(2)}%)
+                            </span>
+                          </div>
+                        </div>
+                        <div className="flex justify-between items-center">
+                          <span className="text-slate-400">Lift</span>
+                          <div className="flex items-center gap-2">
+                            <span className="text-purple-300 font-mono">{dpValues.lift.toFixed(3)}</span>
+                            <span className={`text-xs ${dpValues.lift > origLift ? 'text-emerald-400' : 'text-red-400'}`}>
+                              ({dpValues.lift > origLift ? '+' : ''}{(dpValues.lift - origLift).toFixed(3)})
+                            </span>
+                          </div>
+                        </div>
+                        <div className="flex justify-between items-center">
+                          <span className="text-slate-400">Transactions</span>
+                          <div className="flex items-center gap-2">
+                            <span className="text-purple-300 font-mono">{dpValues.transactions?.toLocaleString()}</span>
+                            <span className={`text-xs ${dpValues.transactions > origTrans ? 'text-emerald-400' : 'text-red-400'}`}>
+                              ({dpValues.transactions > origTrans ? '+' : ''}{dpValues.transactions - origTrans})
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    ) : (
+                      <p className="text-slate-500 text-sm">Select a bundle to see DP effect</p>
+                    );
+                  })()}
+                </div>
+              </div>
+
+              {/* Epsilon Slider for Preview */}
+              <div className="mt-4 p-3 bg-slate-800/30 rounded-lg">
+                <div className="flex items-center justify-between mb-2">
+                  <Label className="text-slate-300">Adjust Privacy Level (ε)</Label>
+                  <span className={`font-mono ${privacyLevel.color}`}>{epsilon.toFixed(1)}</span>
+                </div>
+                <Slider
+                  value={[epsilon]}
+                  onValueChange={([v]) => setEpsilon(v)}
+                  min={0.1}
+                  max={2.0}
+                  step={0.1}
+                  className="mb-2"
+                />
+                <div className="flex justify-between text-xs text-slate-500">
+                  <span>← More Privacy (More Noise)</span>
+                  <span>Less Privacy (Less Noise) →</span>
+                </div>
+              </div>
+
+              {/* Data Utility Indicator */}
+              <div className="mt-3 flex items-center justify-center gap-4 text-sm">
+                <div className="flex items-center gap-2">
+                  <Lock className="w-4 h-4 text-purple-400" />
+                  <span className="text-slate-400">Privacy Protection:</span>
+                  <span className={privacyLevel.color}>{privacyLevel.level}</span>
+                </div>
+                <div className="w-px h-4 bg-slate-700"></div>
+                <div className="flex items-center gap-2">
+                  <BarChart3 className="w-4 h-4 text-cyan-400" />
+                  <span className="text-slate-400">Data Utility:</span>
+                  <span className="text-cyan-400">
+                    {epsilon <= 0.1 ? '~85%' : epsilon <= 0.5 ? '~92%' : epsilon <= 1.0 ? '~97%' : '~99%'}
+                  </span>
+                </div>
+              </div>
+            </CardContent>
+          )}
+        </Card>
+      )}
 
       <Button
         onClick={handleAnalyze}

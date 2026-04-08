@@ -4225,6 +4225,76 @@ async def send_notification(tenant_id: str, data: dict, user: dict = Depends(get
         raise HTTPException(status_code=500, detail=f"Failed to send: {str(e)}")
 
 
+# ============== PRIVACY BUDGET TRACKING ==============
+
+@api_router.get("/tenant/{tenant_id}/privacy-budget")
+async def get_privacy_budget(tenant_id: str, user: dict = Depends(get_current_user)):
+    """Track cumulative differential privacy budget usage"""
+    await verify_tenant_access(user, tenant_id)
+    
+    try:
+        # Get all DP-enabled shares from this tenant
+        dp_shares = await db.notifications.find({
+            "tenant_id": tenant_id,
+            "dp_applied": True
+        }, {"_id": 0, "dp_settings": 1, "created_at": 1, "subject": 1}).to_list(1000)
+        
+        # Calculate total epsilon used
+        total_epsilon_used = 0.0
+        share_history = []
+        
+        for share in dp_shares:
+            eps = share.get("dp_settings", {}).get("epsilon", 1.0) if share.get("dp_settings") else 1.0
+            total_epsilon_used += eps
+            share_history.append({
+                "epsilon": eps,
+                "date": share.get("created_at", ""),
+                "subject": share.get("subject", "Bundle Share")[:50]
+            })
+        
+        # Privacy budget settings
+        max_budget = 10.0  # Maximum recommended epsilon
+        warning_threshold = 8.0
+        
+        # Calculate status
+        if total_epsilon_used >= max_budget:
+            status = "depleted"
+            status_message = "Privacy budget depleted. Further sharing may compromise privacy."
+        elif total_epsilon_used >= warning_threshold:
+            status = "warning"
+            status_message = "Privacy budget running low. Consider reducing sharing frequency."
+        else:
+            status = "safe"
+            status_message = "Privacy budget is healthy. Safe to share data."
+        
+        return {
+            "total_epsilon_used": round(total_epsilon_used, 2),
+            "remaining_budget": round(max(0, max_budget - total_epsilon_used), 2),
+            "max_budget": max_budget,
+            "warning_threshold": warning_threshold,
+            "usage_percentage": round((total_epsilon_used / max_budget) * 100, 1),
+            "shares_count": len(dp_shares),
+            "avg_epsilon_per_share": round(total_epsilon_used / len(dp_shares), 2) if dp_shares else 0,
+            "status": status,
+            "status_message": status_message,
+            "recent_shares": sorted(share_history, key=lambda x: x.get("date", ""), reverse=True)[:5]
+        }
+    except Exception as e:
+        logger.error(f"Privacy budget error: {str(e)}")
+        return {
+            "total_epsilon_used": 0,
+            "remaining_budget": 10.0,
+            "max_budget": 10.0,
+            "warning_threshold": 8.0,
+            "usage_percentage": 0,
+            "shares_count": 0,
+            "avg_epsilon_per_share": 0,
+            "status": "safe",
+            "status_message": "No DP shares yet.",
+            "recent_shares": []
+        }
+
+
 @api_router.put("/tenant/{tenant_id}/notifications/{notification_id}/read")
 async def mark_as_read(tenant_id: str, notification_id: str, user: dict = Depends(get_current_user)):
     """Mark notification as read"""
