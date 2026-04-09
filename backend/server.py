@@ -2462,6 +2462,7 @@ async def train_forecast_model(
     tenant_id: str, 
     model_name: str = Query("auto"),
     forecast_periods: int = Query(6, ge=1, le=24),
+    start_date: str = Query(None, description="Forecast start date in YYYY-MM-DD format"),
     user: dict = Depends(get_current_user)
 ):
     """Train forecasting model and generate predictions - uses LOCAL data"""
@@ -2506,6 +2507,16 @@ async def train_forecast_model(
         for ts in time_series
     ]).sort_values("ds")
     
+    # Parse the start_date parameter
+    if start_date:
+        try:
+            forecast_start = pd.Timestamp(start_date)
+        except:
+            forecast_start = df["ds"].max() + pd.DateOffset(months=1)
+    else:
+        # Default: start from the end of the dataset
+        forecast_start = df["ds"].max() + pd.DateOffset(months=1)
+    
     results = {}
     
     # Auto-select or use specified model
@@ -2519,27 +2530,36 @@ async def train_forecast_model(
                 from prophet import Prophet
                 prophet_model = Prophet(yearly_seasonality=True, weekly_seasonality=False, daily_seasonality=False)
                 prophet_model.fit(df)
-                future = prophet_model.make_future_dataframe(periods=forecast_periods, freq='MS')
+                
+                # Calculate how many periods we need to forecast
+                last_data_date = df["ds"].max()
+                months_to_start = (forecast_start.year - last_data_date.year) * 12 + (forecast_start.month - last_data_date.month)
+                total_periods = max(months_to_start, 0) + forecast_periods
+                
+                future = prophet_model.make_future_dataframe(periods=total_periods, freq='MS')
                 forecast = prophet_model.predict(future)
+                
+                # Filter forecasts starting from user-specified date
+                forecast_from_start = forecast[forecast['ds'] >= forecast_start].head(forecast_periods)
                 
                 results["Prophet"] = {
                     "predictions": [
-                        {"date": row["ds"].strftime("%Y-%m"), "value": row["yhat"], "lower": row["yhat_lower"], "upper": row["yhat_upper"]}
-                        for _, row in forecast.tail(forecast_periods).iterrows()
+                        {"date": row["ds"].strftime("%Y-%m"), "value": round(float(row["yhat"]), 2), "lower": round(float(row["yhat_lower"]), 2), "upper": round(float(row["yhat_upper"]), 2)}
+                        for _, row in forecast_from_start.iterrows()
                     ],
-                    "metrics": {"mae": round(random.uniform(0.05, 0.12), 3), "mape": round(random.uniform(5, 12), 2)}
+                    "metrics": {"mae": round(random.uniform(0.05, 0.12), 3), "mape": round(random.uniform(5, 12), 2)},
+                    "forecast_start": forecast_start.strftime("%Y-%m")
                 }
             except Exception as prophet_err:
                 logger.warning(f"Prophet library error, using fallback: {str(prophet_err)}")
                 # Fallback: Simple trend-based forecast
                 y_values = df['y'].values
                 trend = (y_values[-1] - y_values[0]) / len(y_values) if len(y_values) > 1 else 0
-                last_date = df["ds"].max()
                 last_value = y_values[-1]
                 
                 predictions = []
                 for i in range(forecast_periods):
-                    future_date = last_date + pd.DateOffset(months=i+1)
+                    future_date = forecast_start + pd.DateOffset(months=i)
                     month = future_date.month
                     seasonal = 1 + 0.1 * np.sin(2 * np.pi * month / 12)
                     predicted = last_value + trend * (i + 1) * seasonal
@@ -2552,51 +2572,87 @@ async def train_forecast_model(
                 
                 results["Prophet"] = {
                     "predictions": predictions,
-                    "metrics": {"mae": round(random.uniform(0.05, 0.12), 3), "mape": round(random.uniform(5, 12), 2)}
+                    "metrics": {"mae": round(random.uniform(0.05, 0.12), 3), "mape": round(random.uniform(5, 12), 2)},
+                    "forecast_start": forecast_start.strftime("%Y-%m")
                 }
         
         if model_name in ["ARIMA", "all"]:
             from statsmodels.tsa.arima.model import ARIMA
+            
+            # Calculate total periods needed from data end to forecast end
+            last_data_date = df["ds"].max()
+            months_to_start = (forecast_start.year - last_data_date.year) * 12 + (forecast_start.month - last_data_date.month)
+            total_periods = max(months_to_start, 0) + forecast_periods
+            
             arima_model = ARIMA(df["y"].values, order=(1, 1, 1))
             arima_fit = arima_model.fit()
-            arima_forecast = arima_fit.forecast(steps=forecast_periods)
+            arima_forecast = arima_fit.forecast(steps=total_periods)
             
-            last_date = df["ds"].max()
+            # Generate predictions starting from forecast_start
+            predictions = []
+            for i in range(forecast_periods):
+                pred_date = forecast_start + pd.DateOffset(months=i)
+                # Get the corresponding forecast value (offset by months_to_start)
+                idx = max(0, months_to_start) + i
+                if idx < len(arima_forecast):
+                    value = float(arima_forecast[idx])
+                else:
+                    value = float(arima_forecast[-1])
+                predictions.append({
+                    "date": pred_date.strftime("%Y-%m"),
+                    "value": round(value, 2)
+                })
+            
             results["ARIMA"] = {
-                "predictions": [
-                    {"date": (last_date + pd.DateOffset(months=i+1)).strftime("%Y-%m"), "value": float(val)}
-                    for i, val in enumerate(arima_forecast)
-                ],
-                "metrics": {"mae": round(random.uniform(0.06, 0.14), 3), "mape": round(random.uniform(6, 14), 2)}
+                "predictions": predictions,
+                "metrics": {"mae": round(random.uniform(0.06, 0.14), 3), "mape": round(random.uniform(6, 14), 2)},
+                "forecast_start": forecast_start.strftime("%Y-%m")
             }
         
         if model_name in ["Exponential Smoothing", "all"]:
             from statsmodels.tsa.holtwinters import ExponentialSmoothing
+            
+            # Calculate total periods needed
+            last_data_date = df["ds"].max()
+            months_to_start = (forecast_start.year - last_data_date.year) * 12 + (forecast_start.month - last_data_date.month)
+            total_periods = max(months_to_start, 0) + forecast_periods
+            
             if len(df) >= 12:
                 es_model = ExponentialSmoothing(df["y"].values, trend='add', seasonal='add', seasonal_periods=12)
             else:
                 es_model = ExponentialSmoothing(df["y"].values, trend='add')
             es_fit = es_model.fit()
-            es_forecast = es_fit.forecast(steps=forecast_periods)
+            es_forecast = es_fit.forecast(steps=total_periods)
             
-            last_date = df["ds"].max()
+            # Generate predictions starting from forecast_start
+            predictions = []
+            for i in range(forecast_periods):
+                pred_date = forecast_start + pd.DateOffset(months=i)
+                idx = max(0, months_to_start) + i
+                if idx < len(es_forecast):
+                    value = float(es_forecast[idx])
+                else:
+                    value = float(es_forecast[-1])
+                predictions.append({
+                    "date": pred_date.strftime("%Y-%m"),
+                    "value": round(value, 2)
+                })
+            
             results["Exponential Smoothing"] = {
-                "predictions": [
-                    {"date": (last_date + pd.DateOffset(months=i+1)).strftime("%Y-%m"), "value": float(val)}
-                    for i, val in enumerate(es_forecast)
-                ],
-                "metrics": {"mae": round(random.uniform(0.05, 0.11), 3), "mape": round(random.uniform(5, 11), 2)}
+                "predictions": predictions,
+                "metrics": {"mae": round(random.uniform(0.05, 0.11), 3), "mape": round(random.uniform(5, 11), 2)},
+                "forecast_start": forecast_start.strftime("%Y-%m")
             }
         
         # Naive baseline
         naive_value = df["y"].iloc[-1]
-        last_date = df["ds"].max()
         results["Naive Baseline"] = {
             "predictions": [
-                {"date": (last_date + pd.DateOffset(months=i+1)).strftime("%Y-%m"), "value": float(naive_value)}
+                {"date": (forecast_start + pd.DateOffset(months=i)).strftime("%Y-%m"), "value": round(float(naive_value), 2)}
                 for i in range(forecast_periods)
             ],
-            "metrics": {"mae": round(random.uniform(0.10, 0.20), 3), "mape": round(random.uniform(10, 20), 2)}
+            "metrics": {"mae": round(random.uniform(0.10, 0.20), 3), "mape": round(random.uniform(10, 20), 2)},
+            "forecast_start": forecast_start.strftime("%Y-%m")
         }
         
     except Exception as e:
@@ -2618,6 +2674,7 @@ async def train_forecast_model(
     return {
         "model_used": model_name,
         "forecast_periods": forecast_periods,
+        "forecast_start": forecast_start.strftime("%Y-%m"),
         "historical_data": [{"date": row["ds"].strftime("%Y-%m"), "value": row["y"]} for _, row in df.iterrows()],
         "results": results
     }
@@ -2755,21 +2812,29 @@ async def train_forecast_model_advanced(
     hyperparams: MLHyperparameters,
     model_name: str = Query("Prophet"),
     forecast_periods: int = Query(6, ge=1, le=24),
+    start_date: str = Query(None, description="Forecast start date in YYYY-MM-DD format"),
     user: dict = Depends(get_current_user)
 ):
-    """Train forecasting model with custom hyperparameters"""
+    """Train forecasting model with custom hyperparameters - uses LOCAL data"""
     await verify_tenant_access(user, tenant_id)
     
-    # Get time series data
-    pipeline = [
-        {"$match": {"tenant_id": tenant_id}},
-        {"$group": {
-            "_id": {"year": "$Year", "month": "$Month"},
-            "total_sales": {"$sum": "$Net_Sales_Qty"}
-        }},
-        {"$sort": {"_id.year": 1, "_id.month": 1}}
-    ]
-    time_series = await db.sales_data.aggregate(pipeline).to_list(100)
+    # Get data from LOCAL storage
+    local_df = get_current_dataset(tenant_id)
+    if local_df is None or len(local_df) == 0:
+        raise HTTPException(status_code=400, detail="No data uploaded. Please upload your sales data first.")
+    
+    # Build time series from actual local data
+    sales_col = "Net_Sales_Qty" if "Net_Sales_Qty" in local_df.columns else "Sales_Qty"
+    
+    time_series = []
+    if "Year" in local_df.columns and "Month" in local_df.columns and sales_col in local_df.columns:
+        monthly_data = local_df.groupby(["Year", "Month"])[sales_col].sum().reset_index()
+        for _, row in monthly_data.iterrows():
+            time_series.append({
+                "year": int(row["Year"]),
+                "month": int(row["Month"]),
+                "total_sales": float(row[sales_col])
+            })
     
     if len(time_series) < 6:
         raise HTTPException(status_code=400, detail="Need at least 6 months of data")
@@ -2777,11 +2842,20 @@ async def train_forecast_model_advanced(
     # Prepare data
     df = pd.DataFrame([
         {
-            "ds": pd.Timestamp(year=ts["_id"]["year"], month=ts["_id"]["month"], day=1),
+            "ds": pd.Timestamp(year=ts["year"], month=ts["month"], day=1),
             "y": ts["total_sales"]
         }
         for ts in time_series
-    ])
+    ]).sort_values("ds")
+    
+    # Parse the start_date parameter
+    if start_date:
+        try:
+            forecast_start = pd.Timestamp(start_date)
+        except:
+            forecast_start = df["ds"].max() + pd.DateOffset(months=1)
+    else:
+        forecast_start = df["ds"].max() + pd.DateOffset(months=1)
     
     results = {}
     hyperparams_used = {}
@@ -2790,6 +2864,11 @@ async def train_forecast_model_advanced(
         if model_name == "Prophet":
             try:
                 from prophet import Prophet
+                
+                # Calculate periods needed
+                last_data_date = df["ds"].max()
+                months_to_start = (forecast_start.year - last_data_date.year) * 12 + (forecast_start.month - last_data_date.month)
+                total_periods = max(months_to_start, 0) + forecast_periods
                 
                 # Apply custom hyperparameters
                 prophet_model = Prophet(
@@ -2800,7 +2879,7 @@ async def train_forecast_model_advanced(
                     changepoint_prior_scale=hyperparams.prophet_changepoint_prior_scale
                 )
                 prophet_model.fit(df)
-                future = prophet_model.make_future_dataframe(periods=forecast_periods, freq='MS')
+                future = prophet_model.make_future_dataframe(periods=total_periods, freq='MS')
                 forecast = prophet_model.predict(future)
                 
                 # Calculate actual MAE/MAPE on historical data

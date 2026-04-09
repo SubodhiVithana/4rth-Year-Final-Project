@@ -31,6 +31,22 @@ export default function Training() {
   const [forecastPeriods, setForecastPeriods] = useState(6);
   const [selectedModel, setSelectedModel] = useState('auto');
   const [trainingMode, setTrainingMode] = useState('auto'); // 'auto' or 'advanced'
+  
+  // Forecast Start Date - NEW FEATURE
+  const [forecastStartMonth, setForecastStartMonth] = useState(new Date().getMonth() + 1); // 1-12
+  const [forecastStartYear, setForecastStartYear] = useState(new Date().getFullYear());
+  
+  // Generate year options (current year - 2 to current year + 5)
+  const currentYear = new Date().getFullYear();
+  const yearOptions = [];
+  for (let y = currentYear - 2; y <= currentYear + 5; y++) {
+    yearOptions.push(y);
+  }
+  
+  const monthNames = [
+    'January', 'February', 'March', 'April', 'May', 'June',
+    'July', 'August', 'September', 'October', 'November', 'December'
+  ];
 
   // Hyperparameters state
   const [hyperparams, setHyperparams] = useState({
@@ -107,16 +123,19 @@ export default function Training() {
     try {
       let response;
       
+      // Format the start date
+      const startDate = `${forecastStartYear}-${String(forecastStartMonth).padStart(2, '0')}-01`;
+      
       if (trainingMode === 'advanced' && selectedModel !== 'auto') {
         // Use advanced endpoint with hyperparameters
         response = await axios.post(
-          `${API}/tenant/${tenantId}/ml/train-advanced?model_name=${encodeURIComponent(selectedModel)}&forecast_periods=${forecastPeriods}`,
+          `${API}/tenant/${tenantId}/ml/train-advanced?model_name=${encodeURIComponent(selectedModel)}&forecast_periods=${forecastPeriods}&start_date=${startDate}`,
           hyperparams
         );
       } else {
         // Use standard endpoint
         response = await axios.post(
-          `${API}/tenant/${tenantId}/ml/train?model_name=${selectedModel}&forecast_periods=${forecastPeriods}`
+          `${API}/tenant/${tenantId}/ml/train?model_name=${selectedModel}&forecast_periods=${forecastPeriods}&start_date=${startDate}`
         );
       }
       
@@ -566,6 +585,47 @@ export default function Training() {
                 {selectedModel === 'Exponential Smoothing' && <ESHyperparams />}
               </TabsContent>
             </Tabs>
+
+            {/* Forecast Start Date - NEW */}
+            <div className="p-4 bg-slate-800 rounded-lg border border-slate-700">
+              <Label className="text-white font-medium mb-3 block">Forecast Start Date</Label>
+              <p className="text-slate-400 text-sm mb-3">Select when to start the forecast (e.g., April 2026)</p>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <Label className="text-slate-400 text-xs mb-1 block">Month</Label>
+                  <Select value={String(forecastStartMonth)} onValueChange={(v) => setForecastStartMonth(parseInt(v))}>
+                    <SelectTrigger className="bg-slate-900 border-slate-600 text-white">
+                      <SelectValue placeholder="Select month" />
+                    </SelectTrigger>
+                    <SelectContent className="bg-slate-800 border-slate-700">
+                      {monthNames.map((month, index) => (
+                        <SelectItem key={index} value={String(index + 1)} className="text-white">
+                          {month}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div>
+                  <Label className="text-slate-400 text-xs mb-1 block">Year</Label>
+                  <Select value={String(forecastStartYear)} onValueChange={(v) => setForecastStartYear(parseInt(v))}>
+                    <SelectTrigger className="bg-slate-900 border-slate-600 text-white">
+                      <SelectValue placeholder="Select year" />
+                    </SelectTrigger>
+                    <SelectContent className="bg-slate-800 border-slate-700">
+                      {yearOptions.map((year) => (
+                        <SelectItem key={year} value={String(year)} className="text-white">
+                          {year}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+              <p className="text-cyan-400 text-xs mt-2">
+                Forecast will start from: <span className="font-medium">{monthNames[forecastStartMonth - 1]} {forecastStartYear}</span>
+              </p>
+            </div>
 
             {/* Forecast Periods */}
             <div>
