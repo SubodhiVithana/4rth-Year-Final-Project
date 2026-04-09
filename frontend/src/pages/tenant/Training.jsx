@@ -71,25 +71,25 @@ export default function Training() {
   const models = [
     {
       name: 'Prophet',
-      description: 'Facebook\'s model for seasonal data with holidays',
+      descKey: 'prophetDesc',
       icon: Brain,
       color: 'cyan'
     },
     {
       name: 'ARIMA',
-      description: 'Classical model using past values and errors',
+      descKey: 'arimaDesc',
       icon: BarChart3,
       color: 'emerald'
     },
     {
       name: 'Exponential Smoothing',
-      description: 'Weights recent data more heavily',
+      descKey: 'exponentialSmoothingDesc',
       icon: TrendingUp,
       color: 'amber'
     },
     {
       name: 'Naive Baseline',
-      description: 'Simple baseline for comparison',
+      descKey: 'naiveBaselineDesc',
       icon: Target,
       color: 'slate'
     }
@@ -379,8 +379,8 @@ export default function Training() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold text-white">Training & Forecasting</h1>
-          <p className="text-slate-400 mt-1">Auto-select or fine-tune ML models for your data</p>
+          <h1 className="text-3xl font-bold text-white">{t('trainingForecasting')}</h1>
+          <p className="text-slate-400 mt-1">{t('autoSelectOrFineTune')}</p>
         </div>
         {results && (
           <div className="flex gap-3">
@@ -390,7 +390,7 @@ export default function Training() {
               onClick={downloadForecast}
             >
               <Download className="w-4 h-4 mr-2" />
-              Download CSV
+              {t('downloadForecast')}
             </Button>
           </div>
         )}
@@ -433,7 +433,7 @@ export default function Training() {
                 </div>
               </div>
               <h3 className="text-white font-medium">{model.name}</h3>
-              <p className="text-slate-500 text-sm mt-1">{model.description}</p>
+              <p className="text-slate-500 text-sm mt-1">{t(model.descKey)}</p>
               
               {/* Show confidence if analyzed */}
               {analysis?.models && (
@@ -441,7 +441,7 @@ export default function Training() {
                   {analysis.models.filter(m => m.name === model.name).map((m, j) => (
                     <div key={j}>
                       <div className="flex justify-between text-xs mb-1">
-                        <span className="text-slate-400">Confidence</span>
+                        <span className="text-slate-400">{t('confidence')}</span>
                         <span className={m.recommended ? 'text-cyan-400' : 'text-slate-400'}>
                           {(m.confidence * 100).toFixed(0)}%
                         </span>
@@ -463,9 +463,9 @@ export default function Training() {
           <CardHeader>
             <CardTitle className="text-white flex items-center gap-2">
               <span className="w-8 h-8 rounded-full bg-cyan-500 text-white flex items-center justify-center text-sm">1</span>
-              Analyze Dataset
+              {t('analyzeDataset')}
             </CardTitle>
-            <CardDescription>Auto-detect best model for your data</CardDescription>
+            <CardDescription>{t('autoDetectBestModel')}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <Button
@@ -475,9 +475,9 @@ export default function Training() {
               data-testid="analyze-btn"
             >
               {analyzing ? (
-                <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Analyzing...</>
+                <><Loader2 className="mr-2 h-4 w-4 animate-spin" />{t('analyzing')}</>
               ) : (
-                <><Brain className="mr-2 h-4 w-4" />Analyze Dataset</>
+                <><Brain className="mr-2 h-4 w-4" />{t('analyzeDataset')}</>
               )}
             </Button>
 
@@ -536,9 +536,9 @@ export default function Training() {
           <CardHeader>
             <CardTitle className="text-white flex items-center gap-2">
               <span className="w-8 h-8 rounded-full bg-emerald-500 text-white flex items-center justify-center text-sm">2</span>
-              Train & Forecast
+              {t('trainAndForecast')}
             </CardTitle>
-            <CardDescription>Generate predictions using recommended model</CardDescription>
+            <CardDescription>{t('generatePredictions')}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             {/* Training Mode Tabs */}
@@ -546,11 +546,11 @@ export default function Training() {
               <TabsList className="grid grid-cols-2 bg-slate-800">
                 <TabsTrigger value="auto" className="data-[state=active]:bg-cyan-600">
                   <Zap className="w-4 h-4 mr-2" />
-                  Auto
+                  {t('auto')}
                 </TabsTrigger>
                 <TabsTrigger value="advanced" className="data-[state=active]:bg-emerald-600">
                   <Sliders className="w-4 h-4 mr-2" />
-                  Advanced
+                  {t('advanced')}
                 </TabsTrigger>
               </TabsList>
 
@@ -558,7 +558,7 @@ export default function Training() {
                 <Alert className="bg-cyan-950/30 border-cyan-500/30">
                   <Brain className="h-4 w-4 text-cyan-500" />
                   <AlertDescription className="text-cyan-300 text-sm">
-                    Auto mode uses the recommended model with optimized default parameters.
+                    {t('autoModeNote')}
                   </AlertDescription>
                 </Alert>
               </TabsContent>
@@ -566,10 +566,10 @@ export default function Training() {
               <TabsContent value="advanced" className="mt-4 space-y-4">
                 {/* Model Selector for Advanced Mode */}
                 <div className="space-y-2">
-                  <Label className="text-slate-300">Select Model to Tune</Label>
+                  <Label className="text-slate-300">{t('selectOption')}</Label>
                   <Select value={selectedModel} onValueChange={setSelectedModel}>
                     <SelectTrigger className="bg-slate-800 border-slate-700 text-white">
-                      <SelectValue placeholder="Select a model" />
+                      <SelectValue placeholder={t('selectOption')} />
                     </SelectTrigger>
                     <SelectContent className="bg-slate-800 border-slate-700">
                       <SelectItem value="Prophet" className="text-white">Prophet</SelectItem>
@@ -588,14 +588,14 @@ export default function Training() {
 
             {/* Forecast Start Date - NEW */}
             <div className="p-4 bg-slate-800 rounded-lg border border-slate-700">
-              <Label className="text-white font-medium mb-3 block">Forecast Start Date</Label>
-              <p className="text-slate-400 text-sm mb-3">Select when to start the forecast (e.g., April 2026)</p>
+              <Label className="text-white font-medium mb-3 block">{t('forecastStartDate')}</Label>
+              <p className="text-slate-400 text-sm mb-3">{t('selectWhenToStart')}</p>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <Label className="text-slate-400 text-xs mb-1 block">Month</Label>
+                  <Label className="text-slate-400 text-xs mb-1 block">{t('month')}</Label>
                   <Select value={String(forecastStartMonth)} onValueChange={(v) => setForecastStartMonth(parseInt(v))}>
                     <SelectTrigger className="bg-slate-900 border-slate-600 text-white">
-                      <SelectValue placeholder="Select month" />
+                      <SelectValue placeholder={t('month')} />
                     </SelectTrigger>
                     <SelectContent className="bg-slate-800 border-slate-700">
                       {monthNames.map((month, index) => (
@@ -607,10 +607,10 @@ export default function Training() {
                   </Select>
                 </div>
                 <div>
-                  <Label className="text-slate-400 text-xs mb-1 block">Year</Label>
+                  <Label className="text-slate-400 text-xs mb-1 block">{t('year')}</Label>
                   <Select value={String(forecastStartYear)} onValueChange={(v) => setForecastStartYear(parseInt(v))}>
                     <SelectTrigger className="bg-slate-900 border-slate-600 text-white">
-                      <SelectValue placeholder="Select year" />
+                      <SelectValue placeholder={t('year')} />
                     </SelectTrigger>
                     <SelectContent className="bg-slate-800 border-slate-700">
                       {yearOptions.map((year) => (
@@ -623,7 +623,7 @@ export default function Training() {
                 </div>
               </div>
               <p className="text-cyan-400 text-xs mt-2">
-                Forecast will start from: <span className="font-medium">{monthNames[forecastStartMonth - 1]} {forecastStartYear}</span>
+                {t('forecastWillStartFrom')} <span className="font-medium">{monthNames[forecastStartMonth - 1]} {forecastStartYear}</span>
               </p>
             </div>
 

@@ -284,7 +284,7 @@ export default function Overview() {
                 <p className="text-2xl font-bold text-white">
                   {kpis.total_sales?.toLocaleString() || 0}
                 </p>
-                <p className="text-xs text-slate-500">Net Sales Qty</p>
+                <p className="text-xs text-slate-500">{t('netSalesQty')}</p>
               </CardContent>
             </Card>
 
@@ -297,7 +297,7 @@ export default function Overview() {
                 <p className={`text-2xl font-bold ${kpis.growth >= 0 ? 'text-emerald-500' : 'text-red-500'}`}>
                   {kpis.growth >= 0 ? '+' : ''}{kpis.growth}%
                 </p>
-                <p className="text-xs text-slate-500">vs previous</p>
+                <p className="text-xs text-slate-500">{t('vsPrevious')}</p>
               </CardContent>
             </Card>
 
@@ -310,7 +310,7 @@ export default function Overview() {
                 <p className="text-xl font-bold text-white truncate">
                   {kpis.top_region || 'N/A'}
                 </p>
-                <p className="text-xs text-slate-500">Best performer</p>
+                <p className="text-xs text-slate-500">{t('bestPerformer')}</p>
               </CardContent>
             </Card>
 
@@ -323,7 +323,7 @@ export default function Overview() {
                 <p className="text-xl font-bold text-white truncate">
                   {kpis.top_product || 'N/A'}
                 </p>
-                <p className="text-xs text-slate-500">Top brand</p>
+                <p className="text-xs text-slate-500">{t('topBrand')}</p>
               </CardContent>
             </Card>
 
@@ -336,7 +336,7 @@ export default function Overview() {
                 <p className="text-2xl font-bold text-emerald-500">
                   {kpis.forecast_accuracy}%
                 </p>
-                <p className="text-xs text-slate-500">Model accuracy</p>
+                <p className="text-xs text-slate-500">{t('modelAccuracy')}</p>
               </CardContent>
             </Card>
 
@@ -344,12 +344,12 @@ export default function Overview() {
               <CardContent className="p-4">
                 <div className="flex items-center gap-2 text-slate-400 text-sm mb-2">
                   <Database className="w-4 h-4" />
-                  Data Quality
+                  {t('dataQuality')}
                 </div>
                 <p className={`text-2xl font-bold ${kpis.data_quality_score >= 80 ? 'text-emerald-500' : kpis.data_quality_score >= 60 ? 'text-amber-500' : 'text-red-500'}`}>
                   {kpis.data_quality_score}%
                 </p>
-                <p className="text-xs text-slate-500">Quality score</p>
+                <p className="text-xs text-slate-500">{t('qualityScore')}</p>
               </CardContent>
             </Card>
           </div>
@@ -359,8 +359,8 @@ export default function Overview() {
             {/* Monthly Sales */}
             <Card className="bg-slate-900 border-slate-800">
               <CardHeader>
-                <CardTitle className="text-white">Monthly Sales Trend</CardTitle>
-                <CardDescription>Net sales quantity by month</CardDescription>
+                <CardTitle className="text-white">{t('monthlySalesTrend')}</CardTitle>
+                <CardDescription>{t('netSalesQuantityByMonth')}</CardDescription>
               </CardHeader>
               <CardContent>
                 {data?.monthly_sales?.length > 0 ? (
@@ -381,7 +381,7 @@ export default function Overview() {
                   </div>
                 ) : (
                   <div className="h-64 flex items-center justify-center text-slate-500">
-                    No monthly data available
+                    {t('noData')}
                   </div>
                 )}
               </CardContent>
@@ -392,16 +392,16 @@ export default function Overview() {
               <CardHeader>
                 <CardTitle className="text-white flex items-center gap-2">
                   <MapPin className="w-5 h-5 text-cyan-500" />
-                  Sales by Region (Sri Lanka)
+                  {t('salesByRegion')}
                 </CardTitle>
-                <CardDescription>Click a province to drill down</CardDescription>
+                <CardDescription>{t('clickProvinceToDrillDown')}</CardDescription>
               </CardHeader>
               <CardContent>
                 {data?.regional_sales?.length > 0 ? (
                   <div ref={mapRef} className="h-72 w-full" data-testid="sri-lanka-map" />
                 ) : (
                   <div className="h-72 flex items-center justify-center text-slate-500">
-                    No regional data available
+                    {t('noData')}
                   </div>
                 )}
               </CardContent>
