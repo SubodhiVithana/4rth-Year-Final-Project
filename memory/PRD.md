@@ -3,9 +3,19 @@
 ## Overview
 B2B Intellica is a Federated Business Intelligence (BI) platform for manufacturers with ML-powered analytics, privacy-preserving features, and comprehensive reporting.
 
-## Version: 4.2.0 - VIVA READY (All P0/P1 Bugs Fixed + Full i18n Support)
+## Version: 4.2.1 - VIVA READY (Settings Page Fixed + Full i18n Support)
 
 ## Latest Updates (Apr 9, 2026)
+
+### Settings Page Fix (Apr 9, 2026) ✅
+| Issue | Root Cause | Fix Applied | Status |
+|-------|------------|-------------|--------|
+| Settings.jsx blank/crash | Missing `t` function in useI18n() destructuring | Added `t` to const destructuring | ✅ FIXED |
+
+All translated pages verified working:
+- ✅ Settings.jsx - Profile, Language, Security, Team Members tabs
+- ✅ Notifications.jsx - Inbox, Sent, Compose, Bin tabs
+- ✅ DataUpload.jsx - Upload tab, Data Quality tab
 
 ### Complete Multilingual Support ✅
 All pages now support English, Sinhala (සිංහල), and Tamil (தமிழ்):
@@ -255,4 +265,4 @@ npm run dev
 ---
 
 *Last Updated: April 9, 2026*
-*Version: 4.1.0*
+*Version: 4.2.1*

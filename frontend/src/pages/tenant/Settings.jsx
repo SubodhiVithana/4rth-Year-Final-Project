@@ -17,7 +17,7 @@ const API = `${import.meta.env.VITE_BACKEND_URL}/api`;
 export default function Settings() {
   const { tenantId } = useParams();
   const { user, tenant } = useAuth();
-  const { language, setLanguage, languages } = useI18n();
+  const { t, language, setLanguage, languages } = useI18n();
   
   const [name, setName] = useState(user?.name || '');
   const [saving, setSaving] = useState(false);
