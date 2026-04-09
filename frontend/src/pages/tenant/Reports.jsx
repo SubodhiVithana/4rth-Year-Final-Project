@@ -153,6 +153,26 @@ export default function Reports() {
     setReportConfig({ ...reportConfig, report_type: reportType.id });
     setShowConfigDialog(true);
     setReportPreview(null);
+    // Auto-generate preview when dialog opens
+    setTimeout(() => {
+      generatePreviewForType(reportType.id);
+    }, 100);
+  };
+
+  const generatePreviewForType = async (reportTypeId) => {
+    setLoadingPreview(true);
+    try {
+      const response = await axios.post(`${API}/tenant/${tenantId}/reports/preview`, {
+        ...reportConfig,
+        report_type: reportTypeId
+      });
+      setReportPreview(response.data);
+    } catch (error) {
+      console.error('Preview error:', error);
+      toast.error('Failed to generate preview');
+    } finally {
+      setLoadingPreview(false);
+    }
   };
 
   const generatePreview = async () => {
@@ -161,6 +181,7 @@ export default function Reports() {
       const response = await axios.post(`${API}/tenant/${tenantId}/reports/preview`, reportConfig);
       setReportPreview(response.data);
     } catch (error) {
+      console.error('Preview error:', error);
       toast.error('Failed to generate preview');
     } finally {
       setLoadingPreview(false);
