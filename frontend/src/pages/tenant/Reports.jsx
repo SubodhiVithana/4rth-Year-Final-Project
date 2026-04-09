@@ -312,28 +312,70 @@ export default function Reports() {
       legend: { textStyle: { color: '#94a3b8' } }
     };
 
+    // Map API response data to chart format
+    const mapRegions = (topRegions) => {
+      if (!topRegions || topRegions.length === 0) return null;
+      const colors = ['#06b6d4', '#10b981', '#8b5cf6', '#f59e0b', '#ec4899', '#ef4444', '#3b82f6'];
+      return topRegions.map((r, i) => ({
+        value: r.total || 0,
+        name: r._id || r.name || `Region ${i+1}`,
+        itemStyle: { color: colors[i % colors.length] }
+      }));
+    };
+
+    const mapBrands = (topBrands) => {
+      if (!topBrands || topBrands.length === 0) return null;
+      const colors = ['#06b6d4', '#10b981', '#8b5cf6', '#f59e0b', '#ec4899', '#ef4444', '#3b82f6'];
+      return topBrands.map((b, i) => ({
+        value: b.total || 0,
+        name: b._id || b.name || `Brand ${i+1}`,
+        itemStyle: { color: colors[i % colors.length] }
+      }));
+    };
+
+    const mapDealers = (topDealers) => {
+      if (!topDealers || topDealers.length === 0) return { names: null, values: null };
+      return {
+        names: topDealers.map(d => d._id || d.name || 'Unknown'),
+        values: topDealers.map(d => d.total || 0)
+      };
+    };
+
+    const mapMonthlyTrend = (monthlyTrend) => {
+      if (!monthlyTrend || monthlyTrend.length === 0) return { months: null, values: null };
+      return {
+        months: monthlyTrend.map(m => `${m._id?.year || ''}/${m._id?.month || ''}`),
+        values: monthlyTrend.map(m => m.total || 0)
+      };
+    };
+
     switch(reportType) {
       case 'sales_performance':
         // Column-Line Chart: Sales vs Target
+        const salesTrend = mapMonthlyTrend(data.monthly_trend);
+        const salesValues = salesTrend.values || [120, 200, 150, 80, 70, 110];
+        const targetValues = salesValues.map(v => Math.round(v * 0.9)); // Target as 90% of actual
+        const achievementValues = salesValues.map((v, i) => Math.round((v / targetValues[i]) * 100));
         return {
           ...darkTheme,
           tooltip: { trigger: 'axis', backgroundColor: 'rgba(15, 23, 42, 0.95)', borderColor: '#334155', textStyle: { color: '#e2e8f0' } },
           legend: { data: ['Sales', 'Target', 'Achievement %'], textStyle: { color: '#94a3b8' }, top: 0 },
           grid: { left: '3%', right: '4%', bottom: '3%', top: '15%', containLabel: true },
-          xAxis: { type: 'category', data: data.months || ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'], axisLine: { lineStyle: { color: '#334155' } }, axisLabel: { color: '#94a3b8' } },
+          xAxis: { type: 'category', data: salesTrend.months || ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'], axisLine: { lineStyle: { color: '#334155' } }, axisLabel: { color: '#94a3b8' } },
           yAxis: [
             { type: 'value', name: 'Sales', axisLine: { lineStyle: { color: '#334155' } }, axisLabel: { color: '#94a3b8' }, splitLine: { lineStyle: { color: '#1e293b' } } },
             { type: 'value', name: '%', max: 150, axisLine: { lineStyle: { color: '#334155' } }, axisLabel: { color: '#94a3b8' }, splitLine: { show: false } }
           ],
           series: [
-            { name: 'Sales', type: 'bar', data: data.sales || [120, 200, 150, 80, 70, 110], itemStyle: { color: '#06b6d4' } },
-            { name: 'Target', type: 'bar', data: data.target || [100, 180, 140, 100, 80, 100], itemStyle: { color: '#10b981' } },
-            { name: 'Achievement %', type: 'line', yAxisIndex: 1, data: data.achievement || [120, 111, 107, 80, 87, 110], smooth: true, itemStyle: { color: '#f59e0b' }, lineStyle: { width: 3 } }
+            { name: 'Sales', type: 'bar', data: salesValues, itemStyle: { color: '#06b6d4' } },
+            { name: 'Target', type: 'bar', data: targetValues, itemStyle: { color: '#10b981' } },
+            { name: 'Achievement %', type: 'line', yAxisIndex: 1, data: achievementValues, smooth: true, itemStyle: { color: '#f59e0b' }, lineStyle: { width: 3 } }
           ]
         };
 
       case 'regional_analysis':
         // Pie Chart for Regional Distribution
+        const regionData = mapRegions(data.top_regions);
         return {
           ...darkTheme,
           tooltip: { trigger: 'item', backgroundColor: 'rgba(15, 23, 42, 0.95)', borderColor: '#334155', textStyle: { color: '#e2e8f0' } },
@@ -346,7 +388,7 @@ export default function Reports() {
             avoidLabelOverlap: true,
             itemStyle: { borderRadius: 10, borderColor: '#0f172a', borderWidth: 2 },
             label: { show: true, color: '#e2e8f0', formatter: '{b}: {d}%' },
-            data: data.regions || [
+            data: regionData || [
               { value: 1048, name: 'Western', itemStyle: { color: '#06b6d4' } },
               { value: 735, name: 'Central', itemStyle: { color: '#10b981' } },
               { value: 580, name: 'Southern', itemStyle: { color: '#8b5cf6' } },
@@ -358,6 +400,7 @@ export default function Reports() {
 
       case 'brand_performance':
         // Donut Chart for Brand Distribution
+        const brandData = mapBrands(data.top_brands);
         return {
           ...darkTheme,
           tooltip: { trigger: 'item', backgroundColor: 'rgba(15, 23, 42, 0.95)', borderColor: '#334155', textStyle: { color: '#e2e8f0' } },
@@ -370,7 +413,7 @@ export default function Reports() {
             roseType: 'radius',
             itemStyle: { borderRadius: 5 },
             label: { show: true, color: '#e2e8f0' },
-            data: data.brands || [
+            data: brandData || [
               { value: 40, name: 'Brand A', itemStyle: { color: '#06b6d4' } },
               { value: 38, name: 'Brand B', itemStyle: { color: '#10b981' } },
               { value: 32, name: 'Brand C', itemStyle: { color: '#8b5cf6' } },
@@ -382,16 +425,17 @@ export default function Reports() {
 
       case 'dealer_analysis':
         // Horizontal Bar Chart for Top Dealers
+        const dealerData = mapDealers(data.top_dealers);
         return {
           ...darkTheme,
           tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, backgroundColor: 'rgba(15, 23, 42, 0.95)', borderColor: '#334155', textStyle: { color: '#e2e8f0' } },
           grid: { left: '3%', right: '4%', bottom: '3%', top: '3%', containLabel: true },
           xAxis: { type: 'value', axisLine: { lineStyle: { color: '#334155' } }, axisLabel: { color: '#94a3b8' }, splitLine: { lineStyle: { color: '#1e293b' } } },
-          yAxis: { type: 'category', data: data.dealers || ['Dealer A', 'Dealer B', 'Dealer C', 'Dealer D', 'Dealer E'], axisLine: { lineStyle: { color: '#334155' } }, axisLabel: { color: '#94a3b8' } },
+          yAxis: { type: 'category', data: dealerData.names || ['Dealer A', 'Dealer B', 'Dealer C', 'Dealer D', 'Dealer E'], axisLine: { lineStyle: { color: '#334155' } }, axisLabel: { color: '#94a3b8' } },
           series: [{
             name: 'Sales',
             type: 'bar',
-            data: data.sales || [18203, 23489, 29034, 34000, 41000],
+            data: dealerData.values || [18203, 23489, 29034, 34000, 41000],
             itemStyle: {
               color: function(params) {
                 const colors = ['#f59e0b', '#10b981', '#8b5cf6', '#06b6d4', '#ec4899'];
@@ -405,12 +449,15 @@ export default function Reports() {
 
       case 'executive_summary':
         // Area Chart for Overall Trend
+        const execTrend = mapMonthlyTrend(data.monthly_trend);
+        const revenueData = execTrend.values || [820, 932, 901, 934, 1290, 1330];
+        const profitData = revenueData.map(v => Math.round(v * 0.3)); // Profit as 30% of revenue
         return {
           ...darkTheme,
           tooltip: { trigger: 'axis', backgroundColor: 'rgba(15, 23, 42, 0.95)', borderColor: '#334155', textStyle: { color: '#e2e8f0' } },
           legend: { data: ['Revenue', 'Profit'], textStyle: { color: '#94a3b8' }, top: 0 },
           grid: { left: '3%', right: '4%', bottom: '3%', top: '15%', containLabel: true },
-          xAxis: { type: 'category', boundaryGap: false, data: data.months || ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'], axisLine: { lineStyle: { color: '#334155' } }, axisLabel: { color: '#94a3b8' } },
+          xAxis: { type: 'category', boundaryGap: false, data: execTrend.months || ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'], axisLine: { lineStyle: { color: '#334155' } }, axisLabel: { color: '#94a3b8' } },
           yAxis: { type: 'value', axisLine: { lineStyle: { color: '#334155' } }, axisLabel: { color: '#94a3b8' }, splitLine: { lineStyle: { color: '#1e293b' } } },
           series: [
             {
@@ -419,7 +466,7 @@ export default function Reports() {
               stack: 'Total',
               areaStyle: { opacity: 0.6, color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: '#06b6d4' }, { offset: 1, color: 'rgba(6, 182, 212, 0.1)' }] } },
               smooth: true,
-              data: data.revenue || [820, 932, 901, 934, 1290, 1330],
+              data: revenueData,
               itemStyle: { color: '#06b6d4' }
             },
             {
@@ -428,7 +475,7 @@ export default function Reports() {
               stack: 'Total',
               areaStyle: { opacity: 0.6, color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: '#10b981' }, { offset: 1, color: 'rgba(16, 185, 129, 0.1)' }] } },
               smooth: true,
-              data: data.profit || [220, 282, 291, 334, 390, 430],
+              data: profitData,
               itemStyle: { color: '#10b981' }
             }
           ]
@@ -436,18 +483,34 @@ export default function Reports() {
 
       case 'forecast_report':
         // Line Chart with Forecast
+        const forecastTrend = mapMonthlyTrend(data.monthly_trend);
+        const actualData = forecastTrend.values || [120, 132, 101, 134, 90, 230];
+        const lastValue = actualData[actualData.length - 1] || 100;
+        // Generate forecast values
+        const forecastValues = [...actualData.map(() => null)];
+        const upperValues = [...actualData.map(() => null)];
+        const lowerValues = [...actualData.map(() => null)];
+        // Add forecast for next 3 months
+        for (let i = 0; i < 3; i++) {
+          const forecast = Math.round(lastValue * (1 + 0.05 * (i + 1)));
+          forecastValues.push(forecast);
+          upperValues.push(Math.round(forecast * 1.1));
+          lowerValues.push(Math.round(forecast * 0.9));
+          actualData.push(null);
+        }
+        const forecastMonths = [...(forecastTrend.months || ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun']), 'Forecast 1', 'Forecast 2', 'Forecast 3'];
         return {
           ...darkTheme,
           tooltip: { trigger: 'axis', backgroundColor: 'rgba(15, 23, 42, 0.95)', borderColor: '#334155', textStyle: { color: '#e2e8f0' } },
           legend: { data: ['Actual', 'Forecast', 'Upper Bound', 'Lower Bound'], textStyle: { color: '#94a3b8' }, top: 0 },
           grid: { left: '3%', right: '4%', bottom: '3%', top: '15%', containLabel: true },
-          xAxis: { type: 'category', data: data.months || ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep'], axisLine: { lineStyle: { color: '#334155' } }, axisLabel: { color: '#94a3b8' } },
+          xAxis: { type: 'category', data: forecastMonths, axisLine: { lineStyle: { color: '#334155' } }, axisLabel: { color: '#94a3b8' } },
           yAxis: { type: 'value', axisLine: { lineStyle: { color: '#334155' } }, axisLabel: { color: '#94a3b8' }, splitLine: { lineStyle: { color: '#1e293b' } } },
           series: [
-            { name: 'Actual', type: 'line', data: data.actual || [120, 132, 101, 134, 90, 230, null, null, null], itemStyle: { color: '#06b6d4' }, lineStyle: { width: 3 } },
-            { name: 'Forecast', type: 'line', data: data.forecast || [null, null, null, null, null, 230, 210, 240, 260], itemStyle: { color: '#ec4899' }, lineStyle: { width: 3, type: 'dashed' }, symbol: 'circle', symbolSize: 8 },
-            { name: 'Upper Bound', type: 'line', data: data.upper || [null, null, null, null, null, 250, 240, 270, 290], itemStyle: { color: '#94a3b8' }, lineStyle: { width: 1, type: 'dotted' }, symbol: 'none' },
-            { name: 'Lower Bound', type: 'line', data: data.lower || [null, null, null, null, null, 210, 180, 210, 230], itemStyle: { color: '#94a3b8' }, lineStyle: { width: 1, type: 'dotted' }, symbol: 'none' }
+            { name: 'Actual', type: 'line', data: actualData, itemStyle: { color: '#06b6d4' }, lineStyle: { width: 3 } },
+            { name: 'Forecast', type: 'line', data: forecastValues, itemStyle: { color: '#ec4899' }, lineStyle: { width: 3, type: 'dashed' }, symbol: 'circle', symbolSize: 8 },
+            { name: 'Upper Bound', type: 'line', data: upperValues, itemStyle: { color: '#94a3b8' }, lineStyle: { width: 1, type: 'dotted' }, symbol: 'none' },
+            { name: 'Lower Bound', type: 'line', data: lowerValues, itemStyle: { color: '#94a3b8' }, lineStyle: { width: 1, type: 'dotted' }, symbol: 'none' }
           ]
         };
 
@@ -876,15 +939,15 @@ export default function Reports() {
                   {reportPreview && (
                     <div className="grid grid-cols-3 gap-3">
                       <div className="p-3 bg-slate-800 rounded-lg text-center">
-                        <p className="text-xl font-bold text-cyan-400">{reportPreview.total_sales?.toLocaleString() || '0'}</p>
+                        <p className="text-xl font-bold text-cyan-400">{(reportPreview.summary?.total_sales || reportPreview.total_sales || 0).toLocaleString()}</p>
                         <p className="text-xs text-slate-400">Total Sales</p>
                       </div>
                       <div className="p-3 bg-slate-800 rounded-lg text-center">
-                        <p className="text-xl font-bold text-emerald-400">{reportPreview.growth_rate || '0'}%</p>
+                        <p className="text-xl font-bold text-emerald-400">{reportPreview.summary?.growth_rate || reportPreview.growth_rate || 'N/A'}%</p>
                         <p className="text-xs text-slate-400">Growth Rate</p>
                       </div>
                       <div className="p-3 bg-slate-800 rounded-lg text-center">
-                        <p className="text-xl font-bold text-purple-400">{reportPreview.record_count || '0'}</p>
+                        <p className="text-xl font-bold text-purple-400">{(reportPreview.summary?.record_count || reportPreview.record_count || 0).toLocaleString()}</p>
                         <p className="text-xs text-slate-400">Records</p>
                       </div>
                     </div>

@@ -1662,49 +1662,33 @@ async def get_sales_details(
 async def get_filter_options(tenant_id: str, user: dict = Depends(get_current_user)):
     """
     Get available filter options for drill-down and A/B testing
-    Optimized with $facet aggregation for single query
+    Uses LOCAL dataset for privacy-preserving analytics
     """
     await verify_tenant_access(user, tenant_id)
     
-    # Use $facet to get all distinct values in a single query
-    facet_pipeline = [
-        {"$match": {"tenant_id": tenant_id}},
-        {"$facet": {
-            "regions": [{"$group": {"_id": "$Region"}}, {"$sort": {"_id": 1}}, {"$limit": 50}],
-            "brands": [{"$group": {"_id": "$Brand"}}, {"$sort": {"_id": 1}}, {"$limit": 50}],
-            "zones": [{"$group": {"_id": "$Zone"}}, {"$sort": {"_id": 1}}, {"$limit": 50}],
-            "years": [{"$group": {"_id": "$Year"}}, {"$sort": {"_id": 1}}, {"$limit": 20}],
-            "itemcodes": [{"$group": {"_id": "$Itemcode"}}, {"$sort": {"_id": 1}}, {"$limit": 100}],
-            "itemnames": [{"$group": {"_id": "$ItemName"}}, {"$sort": {"_id": 1}}, {"$limit": 100}],
-            "dealcodes": [{"$group": {"_id": "$Dealcode"}}, {"$sort": {"_id": 1}}, {"$limit": 50}],
-            "debnames": [{"$group": {"_id": "$Debname"}}, {"$sort": {"_id": 1}}, {"$limit": 50}]
-        }}
-    ]
-    
-    result = await db.sales_data.aggregate(facet_pipeline).to_list(1)
-    
-    if result:
-        data = result[0]
+    # Get data from LOCAL storage
+    df = get_current_dataset(tenant_id)
+    if df is None or len(df) == 0:
         return {
-            "regions": [r["_id"] for r in data.get("regions", []) if r["_id"]],
-            "brands": [b["_id"] for b in data.get("brands", []) if b["_id"]],
-            "zones": [z["_id"] for z in data.get("zones", []) if z["_id"]],
-            "years": [y["_id"] for y in data.get("years", []) if y["_id"]],
-            "itemcodes": [i["_id"] for i in data.get("itemcodes", []) if i["_id"]],
-            "itemnames": [i["_id"] for i in data.get("itemnames", []) if i["_id"]],
-            "dealcodes": [d["_id"] for d in data.get("dealcodes", []) if d["_id"]],
-            "debnames": [d["_id"] for d in data.get("debnames", []) if d["_id"]]
+            "regions": [],
+            "brands": [],
+            "zones": [],
+            "years": [],
+            "itemcodes": [],
+            "itemnames": [],
+            "dealcodes": [],
+            "debnames": []
         }
     
     return {
-        "regions": [],
-        "brands": [],
-        "zones": [],
-        "years": [],
-        "itemcodes": [],
-        "itemnames": [],
-        "dealcodes": [],
-        "debnames": []
+        "regions": sorted([str(r) for r in df["Region"].dropna().unique().tolist() if r])[:50] if "Region" in df.columns else [],
+        "brands": sorted([str(b) for b in df["Brand"].dropna().unique().tolist() if b])[:50] if "Brand" in df.columns else [],
+        "zones": sorted([str(z) for z in df["Zone"].dropna().unique().tolist() if z])[:50] if "Zone" in df.columns else [],
+        "years": sorted([int(y) for y in df["Year"].dropna().unique().tolist() if y])[:20] if "Year" in df.columns else [],
+        "itemcodes": sorted([str(i) for i in df["Itemcode"].dropna().unique().tolist() if i])[:100] if "Itemcode" in df.columns else [],
+        "itemnames": sorted([str(i) for i in df["ItemName"].dropna().unique().tolist() if i])[:100] if "ItemName" in df.columns else [],
+        "dealcodes": sorted([str(d) for d in df["Dealcode"].dropna().unique().tolist() if d])[:50] if "Dealcode" in df.columns else [],
+        "debnames": sorted([str(d) for d in df["Debname"].dropna().unique().tolist() if d])[:50] if "Debname" in df.columns else []
     }
 
 # ============== DATA UPLOAD ==============
@@ -2463,7 +2447,7 @@ async def analyze_dataset_for_ml(tenant_id: str, user: dict = Depends(get_curren
     
     return {
         "analysis": {
-            "total_records": sales_count,
+            "total_records": records_count,
             "time_periods": len(time_series),
             "has_seasonality": has_seasonality,
             "trend_direction": trend_direction,
@@ -3985,29 +3969,36 @@ async def run_ab_test(
     metric: str = Query("Net_Sales_Qty"),
     user: dict = Depends(get_current_user)
 ):
-    """Run A/B test comparing two groups"""
+    """Run A/B test comparing two groups - uses LOCAL dataset"""
     await verify_tenant_access(user, tenant_id)
     
     try:
         from scipy import stats
         
-        # Get data for group A
-        group_a_data = await db.sales_data.find(
-            {"tenant_id": tenant_id, group_a_field: group_a_value},
-            {"_id": 0, metric: 1}
-        ).to_list(10000)
+        # Get data from LOCAL storage
+        df = get_current_dataset(tenant_id)
+        if df is None or len(df) == 0:
+            raise HTTPException(status_code=400, detail="No data uploaded. Please upload a dataset first.")
         
-        # Get data for group B
-        group_b_data = await db.sales_data.find(
-            {"tenant_id": tenant_id, group_b_field: group_b_value},
-            {"_id": 0, metric: 1}
-        ).to_list(10000)
+        # Filter for group A
+        if group_a_field not in df.columns:
+            raise HTTPException(status_code=400, detail=f"Field '{group_a_field}' not found in dataset")
+        group_a_df = df[df[group_a_field].astype(str) == str(group_a_value)]
         
-        if len(group_a_data) < 2 or len(group_b_data) < 2:
-            raise HTTPException(status_code=400, detail=f"Not enough data. Group A has {len(group_a_data)} records, Group B has {len(group_b_data)} records. Minimum 2 records required for each group.")
+        # Filter for group B
+        if group_b_field not in df.columns:
+            raise HTTPException(status_code=400, detail=f"Field '{group_b_field}' not found in dataset")
+        group_b_df = df[df[group_b_field].astype(str) == str(group_b_value)]
         
-        group_a_values = [d[metric] for d in group_a_data if d.get(metric) is not None and isinstance(d.get(metric), (int, float))]
-        group_b_values = [d[metric] for d in group_b_data if d.get(metric) is not None and isinstance(d.get(metric), (int, float))]
+        if len(group_a_df) < 2 or len(group_b_df) < 2:
+            raise HTTPException(status_code=400, detail=f"Not enough data. Group A has {len(group_a_df)} records, Group B has {len(group_b_df)} records. Minimum 2 records required for each group.")
+        
+        # Get metric values
+        if metric not in df.columns:
+            raise HTTPException(status_code=400, detail=f"Metric '{metric}' not found in dataset")
+        
+        group_a_values = group_a_df[metric].dropna().astype(float).tolist()
+        group_b_values = group_b_df[metric].dropna().astype(float).tolist()
         
         if len(group_a_values) < 2 or len(group_b_values) < 2:
             raise HTTPException(status_code=400, detail=f"Not enough valid numeric data. Group A has {len(group_a_values)} valid values, Group B has {len(group_b_values)} valid values.")
@@ -4017,7 +4008,6 @@ async def run_ab_test(
         
         # Handle NaN values
         if np.isnan(t_stat) or np.isnan(p_value):
-            # If variance is 0 in either group
             raise HTTPException(status_code=400, detail="Cannot compute statistical test - one or both groups have zero variance (all values are the same).")
         
         # Cohen's d
@@ -4054,7 +4044,8 @@ async def run_ab_test(
                 "cohens_d": round(float(cohens_d), 4),
                 "effect_size": effect_size
             },
-            "interpretation": f"The difference is {'statistically significant' if p_value < 0.05 else 'not statistically significant'} (p={p_value:.4f}) with a {effect_size} effect size."
+            "interpretation": f"The difference is {'statistically significant' if p_value < 0.05 else 'not statistically significant'} (p={p_value:.4f}) with a {effect_size} effect size.",
+            "data_source": "local"
         }
         
         await log_activity(tenant_id, user['id'], "ab_test", {"group_a": group_a_value, "group_b": group_b_value, "significant": bool(p_value < 0.05)})
@@ -4495,6 +4486,13 @@ async def preview_report(tenant_id: str, config: dict, user: dict = Depends(get_
             brand_data = filtered_df.groupby("Brand")[sales_col].sum().sort_values(ascending=False)
             top_brands = [{"_id": str(k), "total": float(v)} for k, v in brand_data.head(5).items()]
         
+        # Get top dealers
+        top_dealers = []
+        dealer_col = "Debname" if "Debname" in filtered_df.columns else "DebCode" if "DebCode" in filtered_df.columns else None
+        if dealer_col and sales_col in filtered_df.columns:
+            dealer_data = filtered_df.groupby(dealer_col)[sales_col].sum().sort_values(ascending=False)
+            top_dealers = [{"_id": str(k), "total": float(v)} for k, v in dealer_data.head(5).items()]
+        
         # Get monthly trend
         monthly_trend = []
         if "Year" in filtered_df.columns and "Month" in filtered_df.columns and sales_col in filtered_df.columns:
@@ -4513,6 +4511,7 @@ async def preview_report(tenant_id: str, config: dict, user: dict = Depends(get_
             },
             "top_regions": top_regions,
             "top_brands": top_brands,
+            "top_dealers": top_dealers,
             "monthly_trend": monthly_trend,
             "data_source": "local"
         }
@@ -4520,7 +4519,7 @@ async def preview_report(tenant_id: str, config: dict, user: dict = Depends(get_
         logger.error(f"Report preview error: {e}")
         return {
             "summary": {"total_sales": 0, "total_value": 0, "record_count": 0},
-            "top_regions": [], "top_brands": [], "monthly_trend": []
+            "top_regions": [], "top_brands": [], "top_dealers": [], "monthly_trend": []
         }
 
 
