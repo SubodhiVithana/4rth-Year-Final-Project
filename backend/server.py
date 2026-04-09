@@ -2889,12 +2889,16 @@ async def train_forecast_model_advanced(
                 mae = float(np.mean(np.abs(y_true - y_pred)))
                 mape = float(np.mean(np.abs((y_true - y_pred) / y_true)) * 100)
                 
+                # Filter forecasts starting from user-specified forecast_start date
+                forecast_from_start = forecast[forecast['ds'] >= forecast_start].head(forecast_periods)
+                
                 results["Prophet"] = {
                     "predictions": [
                         {"date": row["ds"].strftime("%Y-%m"), "value": round(row["yhat"], 2), "lower": round(row["yhat_lower"], 2), "upper": round(row["yhat_upper"], 2)}
-                        for _, row in forecast.tail(forecast_periods).iterrows()
+                        for _, row in forecast_from_start.iterrows()
                     ],
-                    "metrics": {"mae": round(mae, 3), "mape": round(mape, 2)}
+                    "metrics": {"mae": round(mae, 3), "mape": round(mape, 2)},
+                    "forecast_start": forecast_start.strftime("%Y-%m")
                 }
             except Exception as prophet_err:
                 logger.warning(f"Prophet library error, using fallback: {str(prophet_err)}")
@@ -2903,12 +2907,12 @@ async def train_forecast_model_advanced(
                 trend = (y_values[-1] - y_values[0]) / len(y_values) if len(y_values) > 1 else 0
                 seasonality_factor = hyperparams.prophet_changepoint_prior_scale * 0.1
                 
-                last_date = df["ds"].max()
                 last_value = y_values[-1]
                 
                 predictions = []
                 for i in range(forecast_periods):
-                    future_date = last_date + pd.DateOffset(months=i+1)
+                    # Start from user-specified forecast_start
+                    future_date = forecast_start + pd.DateOffset(months=i)
                     month = future_date.month
                     seasonal = 1 + seasonality_factor * np.sin(2 * np.pi * month / 12)
                     predicted = last_value + trend * (i + 1) * seasonal
@@ -2926,7 +2930,8 @@ async def train_forecast_model_advanced(
                 results["Prophet"] = {
                     "predictions": predictions,
                     "metrics": {"mae": mae, "mape": mape},
-                    "note": "Using simplified Prophet-style forecast (library compatibility issue)"
+                    "note": "Using simplified Prophet-style forecast (library compatibility issue)",
+                    "forecast_start": forecast_start.strftime("%Y-%m")
                 }
             
             hyperparams_used = {
@@ -2941,9 +2946,15 @@ async def train_forecast_model_advanced(
             from statsmodels.tsa.arima.model import ARIMA
             
             order = (hyperparams.arima_p, hyperparams.arima_d, hyperparams.arima_q)
+            
+            # Calculate total periods needed from data end to user-specified forecast start + forecast periods
+            last_data_date = df["ds"].max()
+            months_to_start = (forecast_start.year - last_data_date.year) * 12 + (forecast_start.month - last_data_date.month)
+            total_periods = max(months_to_start, 0) + forecast_periods
+            
             arima_model = ARIMA(df["y"].values, order=order)
             arima_fit = arima_model.fit()
-            arima_forecast = arima_fit.forecast(steps=forecast_periods)
+            arima_forecast = arima_fit.forecast(steps=total_periods)
             
             # Get fitted values for metrics
             fitted_values = arima_fit.fittedvalues
@@ -2952,13 +2963,25 @@ async def train_forecast_model_advanced(
             mae = float(np.mean(np.abs(y_true - y_pred)))
             mape = float(np.mean(np.abs((y_true - y_pred) / y_true)) * 100)
             
-            last_date = df["ds"].max()
+            # Generate predictions starting from user-specified forecast_start
+            predictions = []
+            for i in range(forecast_periods):
+                pred_date = forecast_start + pd.DateOffset(months=i)
+                # Get the corresponding forecast value (offset by months_to_start)
+                idx = max(0, months_to_start) + i
+                if idx < len(arima_forecast):
+                    value = float(arima_forecast[idx])
+                else:
+                    value = float(arima_forecast[-1])
+                predictions.append({
+                    "date": pred_date.strftime("%Y-%m"),
+                    "value": round(value, 2)
+                })
+            
             results["ARIMA"] = {
-                "predictions": [
-                    {"date": (last_date + pd.DateOffset(months=i+1)).strftime("%Y-%m"), "value": round(float(val), 2)}
-                    for i, val in enumerate(arima_forecast)
-                ],
-                "metrics": {"mae": round(mae, 3), "mape": round(mape, 2), "aic": round(arima_fit.aic, 2), "bic": round(arima_fit.bic, 2)}
+                "predictions": predictions,
+                "metrics": {"mae": round(mae, 3), "mape": round(mape, 2), "aic": round(arima_fit.aic, 2), "bic": round(arima_fit.bic, 2)},
+                "forecast_start": forecast_start.strftime("%Y-%m")
             }
             
             hyperparams_used = {
@@ -2991,7 +3014,13 @@ async def train_forecast_model_advanced(
                 )
             
             es_fit = es_model.fit()
-            es_forecast = es_fit.forecast(steps=forecast_periods)
+            
+            # Calculate total periods needed from data end to user-specified forecast start + forecast periods
+            last_data_date = df["ds"].max()
+            months_to_start = (forecast_start.year - last_data_date.year) * 12 + (forecast_start.month - last_data_date.month)
+            total_periods = max(months_to_start, 0) + forecast_periods
+            
+            es_forecast = es_fit.forecast(steps=total_periods)
             
             # Get fitted values for metrics
             fitted_values = es_fit.fittedvalues
@@ -2999,13 +3028,25 @@ async def train_forecast_model_advanced(
             mae = float(np.mean(np.abs(y_true - fitted_values)))
             mape = float(np.mean(np.abs((y_true - fitted_values) / y_true)) * 100)
             
-            last_date = df["ds"].max()
+            # Generate predictions starting from user-specified forecast_start
+            predictions = []
+            for i in range(forecast_periods):
+                pred_date = forecast_start + pd.DateOffset(months=i)
+                # Get the corresponding forecast value (offset by months_to_start)
+                idx = max(0, months_to_start) + i
+                if idx < len(es_forecast):
+                    value = float(es_forecast[idx])
+                else:
+                    value = float(es_forecast[-1])
+                predictions.append({
+                    "date": pred_date.strftime("%Y-%m"),
+                    "value": round(value, 2)
+                })
+            
             results["Exponential Smoothing"] = {
-                "predictions": [
-                    {"date": (last_date + pd.DateOffset(months=i+1)).strftime("%Y-%m"), "value": round(float(val), 2)}
-                    for i, val in enumerate(es_forecast)
-                ],
-                "metrics": {"mae": round(mae, 3), "mape": round(mape, 2), "sse": round(es_fit.sse, 2)}
+                "predictions": predictions,
+                "metrics": {"mae": round(mae, 3), "mape": round(mape, 2), "sse": round(es_fit.sse, 2)},
+                "forecast_start": forecast_start.strftime("%Y-%m")
             }
             
             hyperparams_used = {
@@ -3039,6 +3080,7 @@ async def train_forecast_model_advanced(
         "model_used": model_name,
         "hyperparameters": hyperparams_used,
         "forecast_periods": forecast_periods,
+        "forecast_start": forecast_start.strftime("%Y-%m"),
         "historical_data": [{"date": row["ds"].strftime("%Y-%m"), "value": row["y"]} for _, row in df.iterrows()],
         "results": results
     }
