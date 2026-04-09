@@ -3107,26 +3107,28 @@ async def run_experiment(
     run_id = str(uuid.uuid4())
     start_time = datetime.now(timezone.utc)
     
-    # Get data for training
-    pipeline = [
-        {"$match": {"tenant_id": tenant_id}},
-        {"$group": {
-            "_id": {"year": "$Year", "month": "$Month"},
-            "total_sales": {"$sum": "$Net_Sales_Qty"}
-        }},
-        {"$sort": {"_id.year": 1, "_id.month": 1}}
-    ]
-    time_series = await db.sales_data.aggregate(pipeline).to_list(100)
+    # Get data for training from LOCAL storage
+    raw_df = get_current_dataset(tenant_id)
+    if raw_df is None or len(raw_df) == 0:
+        raise HTTPException(status_code=400, detail="No dataset available. Please upload data first.")
     
-    if len(time_series) < 6:
+    # Aggregate by Year and Month
+    if "Year" not in raw_df.columns or "Month" not in raw_df.columns:
+        raise HTTPException(status_code=400, detail="Dataset missing Year or Month columns")
+    
+    sales_col = "Net_Sales_Qty" if "Net_Sales_Qty" in raw_df.columns else "Sales_Qty"
+    time_series_df = raw_df.groupby(["Year", "Month"])[sales_col].sum().reset_index()
+    time_series_df = time_series_df.sort_values(["Year", "Month"])
+    
+    if len(time_series_df) < 6:
         raise HTTPException(status_code=400, detail="Need at least 6 months of data")
     
     df = pd.DataFrame([
         {
-            "ds": pd.Timestamp(year=ts["_id"]["year"], month=ts["_id"]["month"], day=1),
-            "y": ts["total_sales"]
+            "ds": pd.Timestamp(year=int(row["Year"]), month=int(row["Month"]), day=1),
+            "y": float(row[sales_col])
         }
-        for ts in time_series
+        for _, row in time_series_df.iterrows()
     ])
     
     model_name = experiment["model_name"]
@@ -3841,92 +3843,122 @@ async def get_bundle_details(
     antecedent: List[str] = Query(...),
     consequent: List[str] = Query(...)
 ):
-    """Get detailed analytics for a specific product bundle"""
+    """Get detailed analytics for a specific product bundle - uses LOCAL data"""
     await verify_tenant_access(user, tenant_id)
     
     try:
         bundle_products = list(set(antecedent + consequent))
         
-        # Get all transactions containing ALL products in the bundle
-        pipeline = [
-            {"$match": {"tenant_id": tenant_id, "Brand": {"$in": bundle_products}}},
-            {"$group": {
-                "_id": {"dealer": "$DebCode", "year": "$Year", "month": "$Month"},
-                "products": {"$addToSet": "$Brand"},
-                "dealer_name": {"$first": "$Debtors_Name"},
-                "region": {"$first": "$Division"},
-                "total_qty": {"$sum": "$Net_Sales_Qty"},
-                "total_value": {"$sum": "$Net_Sales_Value"}
-            }}
-        ]
-        transactions = await db.sales_data.aggregate(pipeline).to_list(10000)
+        # Get data from LOCAL storage
+        df = get_current_dataset(tenant_id)
+        if df is None or len(df) == 0:
+            raise HTTPException(status_code=400, detail="No dataset available")
         
-        # Filter to only transactions that contain ALL bundle products
-        bundle_transactions = [
-            t for t in transactions 
-            if all(p in t["products"] for p in bundle_products)
-        ]
+        # Filter to products in the bundle
+        brand_col = "Brand" if "Brand" in df.columns else None
+        if not brand_col:
+            raise HTTPException(status_code=400, detail="Dataset missing Brand column")
         
-        transaction_count = len(bundle_transactions)
+        bundle_df = df[df[brand_col].isin(bundle_products)]
         
-        # Top 5 Dealers
-        dealer_stats = {}
-        for t in bundle_transactions:
-            dealer = t["_id"]["dealer"]
-            name = t.get("dealer_name") or dealer or "Unknown"  # Fixed: handle None properly
-            if dealer not in dealer_stats:
-                dealer_stats[dealer] = {"name": name, "count": 0, "value": 0}
-            dealer_stats[dealer]["count"] += 1
-            dealer_stats[dealer]["value"] += t.get("total_value", 0) or 0
+        # Get dealer and date columns
+        dealer_col = "DebCode" if "DebCode" in df.columns else "Dealcode"
+        dealer_name_col = "Debname" if "Debname" in df.columns else None
+        region_col = "Region" if "Region" in df.columns else None
+        year_col = "Year" if "Year" in df.columns else None
+        month_col = "Month" if "Month" in df.columns else None
         
-        top_dealers = sorted(
-            [{"dealer_code": k, **v} for k, v in dealer_stats.items()],
-            key=lambda x: x["count"],
-            reverse=True
-        )[:5]
-        
-        # Top Regions
-        region_stats = {}
-        for t in bundle_transactions:
-            region = t.get("region") or "Unknown"
-            if region not in region_stats:
-                region_stats[region] = {"count": 0, "value": 0}
-            region_stats[region]["count"] += 1
-            region_stats[region]["value"] += t.get("total_value", 0) or 0
-        
-        top_regions = sorted(
-            [{"region": k, **v} for k, v in region_stats.items()],
-            key=lambda x: x["count"],
-            reverse=True
-        )[:5]
-        
-        # Monthly Trend
-        monthly_data = {}
-        for t in bundle_transactions:
-            year = t["_id"]["year"]
-            month = t["_id"]["month"]
-            key = f"{year}-{str(month).zfill(2)}"
-            if key not in monthly_data:
-                monthly_data[key] = {"count": 0, "value": 0}
-            monthly_data[key]["count"] += 1
-            monthly_data[key]["value"] += t.get("total_value", 0) or 0
-        
-        monthly_trend = [
-            {"month": k, "transactions": v["count"], "value": round(v["value"], 2)}
-            for k, v in sorted(monthly_data.items())
-        ]
-        
-        # Get full product names
-        full_product_names = {}
-        for product in bundle_products:
-            item = await db.sales_data.find_one(
-                {"tenant_id": tenant_id, "Brand": product},
-                {"_id": 0, "Brand": 1, "ItemName": 1}
-            )
-            if item:
-                full_product_names[product] = item.get("ItemName", product)
-            else:
-                full_product_names[product] = product
+        # Group by dealer, year, month to get transactions
+        if dealer_col in bundle_df.columns and year_col and month_col:
+            grouped = bundle_df.groupby([dealer_col, year_col, month_col]).agg({
+                brand_col: lambda x: list(set(x)),
+                "Net_Sales_Qty": "sum" if "Net_Sales_Qty" in bundle_df.columns else "count"
+            }).reset_index()
+            
+            # Filter to only transactions that contain ALL bundle products
+            bundle_transactions = []
+            for _, row in grouped.iterrows():
+                products_in_txn = row[brand_col]
+                if all(p in products_in_txn for p in bundle_products):
+                    bundle_transactions.append({
+                        "dealer": row[dealer_col],
+                        "year": int(row[year_col]),
+                        "month": int(row[month_col]),
+                        "products": products_in_txn,
+                        "total_qty": float(row.get("Net_Sales_Qty", 0)) if "Net_Sales_Qty" in row else 0
+                    })
+            
+            transaction_count = len(bundle_transactions)
+            
+            # Top 5 Dealers
+            dealer_stats = {}
+            for t in bundle_transactions:
+                dealer = t["dealer"]
+                if dealer not in dealer_stats:
+                    dealer_stats[dealer] = {"name": str(dealer), "count": 0, "value": 0}
+                dealer_stats[dealer]["count"] += 1
+                dealer_stats[dealer]["value"] += t.get("total_qty", 0)
+            
+            top_dealers = sorted(
+                [{"dealer_code": k, **v} for k, v in dealer_stats.items()],
+                key=lambda x: x["count"],
+                reverse=True
+            )[:5]
+            
+            # Monthly Trend
+            monthly_data = {}
+            for t in bundle_transactions:
+                key = f"{t['year']}-{str(t['month']).zfill(2)}"
+                if key not in monthly_data:
+                    monthly_data[key] = {"count": 0, "value": 0}
+                monthly_data[key]["count"] += 1
+                monthly_data[key]["value"] += t.get("total_qty", 0)
+            
+            monthly_trend = [
+                {"month": k, "transactions": v["count"], "value": round(v["value"], 2)}
+                for k, v in sorted(monthly_data.items())
+            ]
+            
+            # Top Regions
+            region_stats = {}
+            if region_col:
+                for t in bundle_transactions:
+                    # Get region from the original dataframe for this dealer/month combo
+                    txn_df = bundle_df[
+                        (bundle_df[dealer_col] == t["dealer"]) & 
+                        (bundle_df[year_col] == t["year"]) & 
+                        (bundle_df[month_col] == t["month"])
+                    ]
+                    if len(txn_df) > 0 and region_col in txn_df.columns:
+                        region = str(txn_df.iloc[0][region_col])
+                    else:
+                        region = "Unknown"
+                    
+                    if region not in region_stats:
+                        region_stats[region] = {"count": 0, "value": 0}
+                    region_stats[region]["count"] += 1
+                    region_stats[region]["value"] += t.get("total_qty", 0)
+            
+            top_regions = sorted(
+                [{"region": k, **v} for k, v in region_stats.items()],
+                key=lambda x: x["count"],
+                reverse=True
+            )[:5]
+            
+            # Get full product names
+            full_product_names = {}
+            for product in bundle_products:
+                item_rows = df[df[brand_col] == product]
+                if len(item_rows) > 0 and "ItemName" in item_rows.columns:
+                    full_product_names[product] = str(item_rows.iloc[0]["ItemName"])
+                else:
+                    full_product_names[product] = product
+        else:
+            transaction_count = 0
+            top_dealers = []
+            top_regions = []
+            monthly_trend = []
+            full_product_names = {p: p for p in bundle_products}
         
         # Generate AI Recommendation based on the data
         recommendation = generate_bundle_recommendation(
@@ -4604,7 +4636,7 @@ async def preview_report(tenant_id: str, config: dict, user: dict = Depends(get_
 
 @api_router.post("/tenant/{tenant_id}/reports/generate-advanced")
 async def generate_advanced_report(tenant_id: str, config: dict, user: dict = Depends(get_current_user)):
-    """Generate advanced report with filters and configurations - Report Type Specific Content"""
+    """Generate advanced report with filters and configurations - Report Type Specific Content - uses LOCAL data"""
     await verify_tenant_access(user, tenant_id)
     
     try:
@@ -4616,18 +4648,20 @@ async def generate_advanced_report(tenant_id: str, config: dict, user: dict = De
         tenant = await db.tenants.find_one({"id": tenant_id}, {"_id": 0})
         company_name = tenant.get("company_name", "Company") if tenant else "Company"
         
-        # Build filter
-        match_filter = {"tenant_id": tenant_id}
-        if region != "all":
-            match_filter["Region"] = region
-        if brand != "all":
-            match_filter["Brand"] = brand
-        
-        # Fetch data
-        sales = await db.sales_data.find(
-            match_filter,
-            {"_id": 0, "tenant_id": 0, "uploaded_by": 0, "uploaded_at": 0, "id": 0}
-        ).to_list(5000)
+        # Get data from LOCAL storage instead of MongoDB
+        df = get_current_dataset(tenant_id)
+        if df is None or len(df) == 0:
+            sales = []
+        else:
+            # Apply filters to dataframe
+            filtered_df = df.copy()
+            if region != "all" and "Region" in filtered_df.columns:
+                filtered_df = filtered_df[filtered_df["Region"] == region]
+            if brand != "all" and "Brand" in filtered_df.columns:
+                filtered_df = filtered_df[filtered_df["Brand"] == brand]
+            
+            # Convert to list of dicts (limit to 5000 for performance)
+            sales = filtered_df.head(5000).to_dict('records')
         
         # Log the report generation
         report_record = {
@@ -5046,18 +5080,20 @@ async def generate_report(
 
 @api_router.get("/tenant/{tenant_id}/reports/download/{format}")
 async def download_report(tenant_id: str, format: str, user: dict = Depends(get_current_user)):
-    """Download report as PDF, CSV or Excel"""
+    """Download report as PDF, CSV or Excel - uses LOCAL data"""
     await verify_tenant_access(user, tenant_id)
     
     try:
         tenant = await db.tenants.find_one({"id": tenant_id}, {"_id": 0})
         company_name = tenant.get("company_name", "Company") if tenant else "Company"
         
-        # Limit data to prevent memory issues
-        sales = await db.sales_data.find(
-            {"tenant_id": tenant_id}, 
-            {"_id": 0, "tenant_id": 0, "uploaded_by": 0, "uploaded_at": 0, "id": 0}
-        ).to_list(5000)
+        # Get data from LOCAL storage instead of MongoDB
+        df = get_current_dataset(tenant_id)
+        if df is None or len(df) == 0:
+            sales = []
+        else:
+            # Convert to list of dicts (limit to 5000 for performance)
+            sales = df.head(5000).to_dict('records')
         
         await log_activity(tenant_id, user['id'], "report_download", {"format": format})
         
