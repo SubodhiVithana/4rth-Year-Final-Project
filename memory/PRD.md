@@ -3,19 +3,39 @@
 ## Overview
 B2B Intellica is a Federated Business Intelligence (BI) platform for manufacturers with ML-powered analytics, privacy-preserving features, and comprehensive reporting.
 
-## Version: 4.0.0 - VIVA READY
+## Version: 4.1.0 - VIVA READY (All P0/P1 Bugs Fixed)
 
-## Final Verification (Mar 5, 2026 - Session 2 - FIXES APPLIED)
+## Latest Bug Fixes (Apr 9, 2026)
 
-### All Systems Verified ✅
+### Critical Fixes Applied ✅
+| Issue | Root Cause | Fix Applied | Status |
+|-------|------------|-------------|--------|
+| Prophet ML Training Broken | cmdstanpy 1.3.0 incompatible with Prophet | Downgraded to cmdstanpy==1.2.0, stanio==0.3.0 | ✅ FIXED |
+| A/B Testing Empty Data | Endpoint using MongoDB instead of local Parquet | Changed to `get_current_dataset()` function | ✅ FIXED |
+| Reports Empty/No Content | `generate-advanced` and `download` using db.sales_data | Changed all report endpoints to use local Parquet | ✅ FIXED |
+| Combo Engine Bundle Details | Using MongoDB aggregation | Changed to local Parquet dataframe operations | ✅ FIXED |
+| Experiments/Forecast Training | Using MongoDB pipeline | Changed to local Parquet grouped aggregation | ✅ FIXED |
+
+### Test Results (Apr 9, 2026)
+- **Backend Tests:** 11/11 PASSED (100%)
+- Prophet Training: ✅ Working (model_used=Prophet, predictions returned)
+- ARIMA Training: ✅ Working
+- Exponential Smoothing: ✅ Working
+- A/B Testing: ✅ Returns group counts (5040/3024 records) with statistics
+- Reports Preview: ✅ Returns 45,146 records, total_sales=71,700
+- Reports Generate-Advanced: ✅ Creates valid PDFs (>1000 bytes)
+
+## All Systems Verified ✅
 | System | Status | Last Verified |
 |--------|--------|---------------|
-| Authentication (ZKP) | ✅ FIXED | Mar 5, 2026 |
-| Data Upload (Optimized) | ✅ FIXED | Mar 5, 2026 |
-| Dashboard & KPIs | ✅ Working | Mar 5, 2026 |
+| Authentication (ZKP) | ✅ FIXED | Apr 9, 2026 |
+| Data Upload (Local Parquet) | ✅ FIXED | Apr 9, 2026 |
+| Dashboard & KPIs | ✅ Working | Apr 9, 2026 |
 | Messaging System | ✅ Working | Mar 5, 2026 |
-| Reports & PDF | ✅ Working | Mar 5, 2026 |
-| ML Forecasting | ✅ Working | Mar 5, 2026 |
+| Reports & PDF | ✅ FIXED | Apr 9, 2026 |
+| ML Forecasting (Prophet/ARIMA) | ✅ FIXED | Apr 9, 2026 |
+| A/B Testing | ✅ FIXED | Apr 9, 2026 |
+| Combo Engine | ✅ Working | Apr 9, 2026 |
 
 ### PERMANENT FIXES APPLIED (Session 2)
 
@@ -143,8 +163,27 @@ All critical features verified:
 - Resend API for emails
 
 ### Database
-- MongoDB (b2b_intellica)
-- Collections: tenants, users, sales_data, notifications, etc.
+- MongoDB (b2b_intellica) - **Metadata only**
+- Collections: tenants, users, notifications, etc.
+- **RAW DATA:** Stored locally at `/backend/data/current_dataset.parquet` (Privacy-Preserving Design)
+
+---
+
+## Data Architecture (Privacy-Preserving)
+
+**IMPORTANT:** Raw sales data is NEVER stored in MongoDB. This is intentional for privacy.
+
+| Data Type | Storage Location | Purpose |
+|-----------|------------------|---------|
+| User/Tenant Metadata | MongoDB Atlas | Authentication, company info |
+| Notifications | MongoDB Atlas | Cross-company messaging |
+| Raw Sales Data | Local Parquet File | All analytics (45,146 records) |
+| Upload Metadata | MongoDB Atlas | Track upload history |
+
+**Data Flow:**
+1. User uploads CSV/Excel → Saved to `backend/data/current_dataset.parquet`
+2. All analytics endpoints read from local Parquet file
+3. MongoDB only stores lightweight metadata
 
 ---
 
@@ -185,5 +224,5 @@ npm run dev
 
 ---
 
-*Last Updated: March 4, 2026*
-*Version: 3.3.0*
+*Last Updated: April 9, 2026*
+*Version: 4.1.0*
