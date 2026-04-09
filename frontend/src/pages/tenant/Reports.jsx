@@ -374,7 +374,7 @@ export default function Reports() {
       case 'sales_performance':
         // Column-Line Chart: Sales vs Target
         const salesTrend = mapMonthlyTrend(data.monthly_trend);
-        const salesValues = salesTrend.values || [120, 200, 150, 80, 70, 110];
+        const salesValues = salesTrend.values || [];
         const targetValues = salesValues.map(v => Math.round(v * 0.9)); // Target as 90% of actual
         const achievementValues = salesValues.map((v, i) => Math.round((v / targetValues[i]) * 100));
         return {
@@ -382,7 +382,7 @@ export default function Reports() {
           tooltip: { trigger: 'axis', backgroundColor: 'rgba(15, 23, 42, 0.95)', borderColor: '#334155', textStyle: { color: '#e2e8f0' } },
           legend: { data: ['Sales', 'Target', 'Achievement %'], textStyle: { color: '#94a3b8' }, top: 0 },
           grid: { left: '3%', right: '4%', bottom: '3%', top: '15%', containLabel: true },
-          xAxis: { type: 'category', data: salesTrend.months || ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'], axisLine: { lineStyle: { color: '#334155' } }, axisLabel: { color: '#94a3b8' } },
+          xAxis: { type: 'category', data: salesTrend.months || [], axisLine: { lineStyle: { color: '#334155' } }, axisLabel: { color: '#94a3b8' } },
           yAxis: [
             { type: 'value', name: 'Sales', axisLine: { lineStyle: { color: '#334155' } }, axisLabel: { color: '#94a3b8' }, splitLine: { lineStyle: { color: '#1e293b' } } },
             { type: 'value', name: '%', max: 150, axisLine: { lineStyle: { color: '#334155' } }, axisLabel: { color: '#94a3b8' }, splitLine: { show: false } }
@@ -452,11 +452,11 @@ export default function Reports() {
           tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, backgroundColor: 'rgba(15, 23, 42, 0.95)', borderColor: '#334155', textStyle: { color: '#e2e8f0' } },
           grid: { left: '3%', right: '4%', bottom: '3%', top: '3%', containLabel: true },
           xAxis: { type: 'value', axisLine: { lineStyle: { color: '#334155' } }, axisLabel: { color: '#94a3b8' }, splitLine: { lineStyle: { color: '#1e293b' } } },
-          yAxis: { type: 'category', data: dealerData.names || ['Dealer A', 'Dealer B', 'Dealer C', 'Dealer D', 'Dealer E'], axisLine: { lineStyle: { color: '#334155' } }, axisLabel: { color: '#94a3b8' } },
+          yAxis: { type: 'category', data: dealerData.names || [], axisLine: { lineStyle: { color: '#334155' } }, axisLabel: { color: '#94a3b8' } },
           series: [{
             name: 'Sales',
             type: 'bar',
-            data: dealerData.values || [18203, 23489, 29034, 34000, 41000],
+            data: dealerData.values || [],
             itemStyle: {
               color: function(params) {
                 const colors = ['#f59e0b', '#10b981', '#8b5cf6', '#06b6d4', '#ec4899'];
@@ -471,14 +471,14 @@ export default function Reports() {
       case 'executive_summary':
         // Area Chart for Overall Trend
         const execTrend = mapMonthlyTrend(data.monthly_trend);
-        const revenueData = execTrend.values || [820, 932, 901, 934, 1290, 1330];
+        const revenueData = execTrend.values || [];
         const profitData = revenueData.map(v => Math.round(v * 0.3)); // Profit as 30% of revenue
         return {
           ...darkTheme,
           tooltip: { trigger: 'axis', backgroundColor: 'rgba(15, 23, 42, 0.95)', borderColor: '#334155', textStyle: { color: '#e2e8f0' } },
           legend: { data: ['Revenue', 'Profit'], textStyle: { color: '#94a3b8' }, top: 0 },
           grid: { left: '3%', right: '4%', bottom: '3%', top: '15%', containLabel: true },
-          xAxis: { type: 'category', boundaryGap: false, data: execTrend.months || ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'], axisLine: { lineStyle: { color: '#334155' } }, axisLabel: { color: '#94a3b8' } },
+          xAxis: { type: 'category', boundaryGap: false, data: execTrend.months || [], axisLine: { lineStyle: { color: '#334155' } }, axisLabel: { color: '#94a3b8' } },
           yAxis: { type: 'value', axisLine: { lineStyle: { color: '#334155' } }, axisLabel: { color: '#94a3b8' }, splitLine: { lineStyle: { color: '#1e293b' } } },
           series: [
             {
@@ -505,7 +505,7 @@ export default function Reports() {
       case 'forecast_report':
         // Line Chart with Forecast
         const forecastTrend = mapMonthlyTrend(data.monthly_trend);
-        const actualData = forecastTrend.values || [120, 132, 101, 134, 90, 230];
+        const actualData = forecastTrend.values || [];
         const lastValue = actualData[actualData.length - 1] || 100;
         // Generate forecast values
         const forecastValues = [...actualData.map(() => null)];

@@ -4966,6 +4966,11 @@ async def generate_advanced_report(tenant_id: str, config: dict, user: dict = De
                     ]))
                     elements.append(Paragraph("Summary Statistics", section_style))
                     elements.append(summary_table)
+            else:
+                # No data available - add message
+                no_data_style = ParagraphStyle('NoData', parent=styles['Normal'], fontSize=14, textColor=colors.HexColor('#ef4444'), alignment=1, spaceBefore=30, spaceAfter=30)
+                elements.append(Paragraph("No data available for this report configuration.", no_data_style))
+                elements.append(Paragraph("Please ensure you have uploaded sales data and the selected filters match your data.", styles['Normal']))
             
             # Footer
             elements.append(Spacer(1, 30))
