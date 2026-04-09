@@ -19,11 +19,13 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { jsPDF } from 'jspdf';
+import { useI18n } from '../../lib/i18n';
 
 const API = `${import.meta.env.VITE_BACKEND_URL}/api`;
 
 export default function Notifications() {
   const { tenantId } = useParams();
+  const { t } = useI18n();
   
   const [activeTab, setActiveTab] = useState('inbox');
   const [loading, setLoading] = useState(false);
@@ -339,8 +341,8 @@ export default function Notifications() {
     <div className="space-y-6" data-testid="notifications-page">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold text-white">Notifications</h1>
-          <p className="text-slate-400 mt-1">Messages, shared bundles, and team communication</p>
+          <h1 className="text-3xl font-bold text-white">{t('notificationsTitle')}</h1>
+          <p className="text-slate-400 mt-1">{t('messagesHub')}</p>
         </div>
         <Button
           variant="outline"
@@ -348,7 +350,7 @@ export default function Notifications() {
           className="border-slate-700 text-white"
         >
           <RefreshCw className="w-4 h-4 mr-2" />
-          Refresh
+          {t('refresh')}
         </Button>
       </div>
 
@@ -356,22 +358,22 @@ export default function Notifications() {
         <TabsList className="bg-slate-900 border border-slate-800">
           <TabsTrigger value="inbox" className="data-[state=active]:bg-cyan-600">
             <Inbox className="w-4 h-4 mr-2" />
-            Inbox
+            {t('inbox')}
             {getUnreadCount() > 0 && (
               <Badge className="ml-2 bg-red-500 text-white text-xs">{getUnreadCount()}</Badge>
             )}
           </TabsTrigger>
           <TabsTrigger value="sent" className="data-[state=active]:bg-cyan-600">
             <Send className="w-4 h-4 mr-2" />
-            Sent
+            {t('sentMessages')}
           </TabsTrigger>
           <TabsTrigger value="compose" className="data-[state=active]:bg-cyan-600">
             <PenSquare className="w-4 h-4 mr-2" />
-            Compose
+            {t('compose')}
           </TabsTrigger>
           <TabsTrigger value="bin" className="data-[state=active]:bg-cyan-600">
             <Trash2 className="w-4 h-4 mr-2" />
-            Bin
+            {t('bin')}
           </TabsTrigger>
         </TabsList>
 
@@ -379,8 +381,8 @@ export default function Notifications() {
         <TabsContent value="inbox">
           <Card className="bg-slate-900 border-slate-800">
             <CardHeader>
-              <CardTitle className="text-white">Inbox</CardTitle>
-              <CardDescription>Received messages and shared bundles</CardDescription>
+              <CardTitle className="text-white">{t('inbox')}</CardTitle>
+              <CardDescription>{t('noMessages')}</CardDescription>
             </CardHeader>
             <CardContent>
               {loading ? (
@@ -398,8 +400,8 @@ export default function Notifications() {
         <TabsContent value="sent">
           <Card className="bg-slate-900 border-slate-800">
             <CardHeader>
-              <CardTitle className="text-white">Sent</CardTitle>
-              <CardDescription>Messages and bundles you've shared</CardDescription>
+              <CardTitle className="text-white">{t('sentMessages')}</CardTitle>
+              <CardDescription>{t('noMessages')}</CardDescription>
             </CardHeader>
             <CardContent>
               {loading ? (

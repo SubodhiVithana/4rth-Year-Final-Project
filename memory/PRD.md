@@ -3,9 +3,29 @@
 ## Overview
 B2B Intellica is a Federated Business Intelligence (BI) platform for manufacturers with ML-powered analytics, privacy-preserving features, and comprehensive reporting.
 
-## Version: 4.1.0 - VIVA READY (All P0/P1 Bugs Fixed)
+## Version: 4.2.0 - VIVA READY (All P0/P1 Bugs Fixed + Full i18n Support)
 
-## Latest Bug Fixes (Apr 9, 2026)
+## Latest Updates (Apr 9, 2026)
+
+### Complete Multilingual Support ✅
+All pages now support English, Sinhala (සිංහල), and Tamil (தமிழ்):
+- ✅ Overview Dashboard
+- ✅ Training & Forecasting
+- ✅ Combo Engine
+- ✅ KPI & A/B Testing
+- ✅ Reports
+- ✅ Settings
+- ✅ Notifications
+- ✅ Data Upload
+
+**200+ Translation Keys** covering:
+- Dashboard KPIs, charts, metrics
+- ML model descriptions and settings
+- A/B testing configuration
+- Report generation and filtering
+- Team settings and profiles
+- Message composition and inbox
+- File upload and data quality
 
 ### Critical Fixes Applied ✅
 | Issue | Root Cause | Fix Applied | Status |

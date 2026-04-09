@@ -538,27 +538,27 @@ export default function DataUpload() {
   return (
     <div className="space-y-6" data-testid="data-upload-page">
       <div>
-        <h1 className="text-3xl font-heading font-bold text-white mb-2">{t('uploadData')}</h1>
-        <p className="text-slate-400">Upload and manage your sales data</p>
+        <h1 className="text-3xl font-heading font-bold text-white mb-2">{t('dataUploadTitle')}</h1>
+        <p className="text-slate-400">{t('uploadYourData')}</p>
       </div>
 
       <Tabs defaultValue="upload" className="space-y-6">
         <TabsList className="bg-slate-800 border-slate-700">
           <TabsTrigger value="upload" className="data-[state=active]:bg-cyan-600">
             <Upload className="w-4 h-4 mr-2" />
-            Upload
+            {t('upload')}
           </TabsTrigger>
           <TabsTrigger value="quality" className="data-[state=active]:bg-cyan-600">
             <Database className="w-4 h-4 mr-2" />
-            Data Quality
+            {t('dataQuality')}
           </TabsTrigger>
         </TabsList>
 
         <TabsContent value="upload">
           <Card className="bg-slate-900 border-slate-800">
             <CardHeader>
-              <CardTitle className="text-white">Upload Sales Data</CardTitle>
-              <CardDescription>Upload your CSV or Excel file with sales transaction data</CardDescription>
+              <CardTitle className="text-white">{t('uploadFile')}</CardTitle>
+              <CardDescription>{t('supportedFormats')}</CardDescription>
             </CardHeader>
             <CardContent className="space-y-6">
               {/* Drag & Drop Zone */}
@@ -582,8 +582,8 @@ export default function DataUpload() {
                   disabled={uploading}
                 />
                 <Upload className="w-12 h-12 mx-auto text-slate-500 mb-4" />
-                <p className="text-white text-lg mb-2">Click or drag file to upload</p>
-                <p className="text-slate-500 text-sm">CSV or Excel • Supports large files (300MB+)</p>
+                <p className="text-white text-lg mb-2">{t('dragDropFiles')}</p>
+                <p className="text-slate-500 text-sm">{t('supportedFormats')} • {t('maxFileSize')}</p>
               </div>
 
               {/* Selected File Info */}

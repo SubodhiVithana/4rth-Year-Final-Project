@@ -69,28 +69,28 @@ export default function Settings() {
   return (
     <div className="space-y-6" data-testid="settings-page">
       <div>
-        <h1 className="text-3xl font-bold text-white">Settings</h1>
-        <p className="text-slate-400 mt-1">Manage your profile and preferences</p>
+        <h1 className="text-3xl font-bold text-white">{t('settingsTitle')}</h1>
+        <p className="text-slate-400 mt-1">{t('updateProfileInfo')}</p>
       </div>
 
       <Tabs defaultValue="profile" className="space-y-6">
         <TabsList className="bg-slate-900 border border-slate-800">
           <TabsTrigger value="profile" className="data-[state=active]:bg-cyan-600">
             <User className="w-4 h-4 mr-2" />
-            Profile
+            {t('profile')}
           </TabsTrigger>
           <TabsTrigger value="language" className="data-[state=active]:bg-cyan-600">
             <Globe className="w-4 h-4 mr-2" />
-            Language
+            {t('language')}
           </TabsTrigger>
           <TabsTrigger value="security" className="data-[state=active]:bg-cyan-600">
             <Shield className="w-4 h-4 mr-2" />
-            Security
+            {t('security')}
           </TabsTrigger>
           {user?.role === 'admin' && (
             <TabsTrigger value="users" className="data-[state=active]:bg-cyan-600">
               <Users className="w-4 h-4 mr-2" />
-              Users
+              {t('teamMembers')}
             </TabsTrigger>
           )}
         </TabsList>
@@ -103,13 +103,13 @@ export default function Settings() {
               <CardHeader>
                 <CardTitle className="text-white flex items-center gap-2">
                   <User className="w-5 h-5 text-cyan-400" />
-                  Profile Information
+                  {t('yourProfile')}
                 </CardTitle>
-                <CardDescription>Update your personal details</CardDescription>
+                <CardDescription>{t('updateProfileInfo')}</CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
                 <div className="space-y-2">
-                  <Label className="text-slate-300">Name</Label>
+                  <Label className="text-slate-300">{t('name')}</Label>
                   <Input
                     value={name}
                     onChange={(e) => setName(e.target.value)}
@@ -117,7 +117,7 @@ export default function Settings() {
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label className="text-slate-300">Email</Label>
+                  <Label className="text-slate-300">{t('email')}</Label>
                   <div className="relative">
                     <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
                     <Input
@@ -129,7 +129,7 @@ export default function Settings() {
                 </div>
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-2">
-                    <Label className="text-slate-300">Role</Label>
+                    <Label className="text-slate-300">{t('role')}</Label>
                     <Input
                       value={user?.role || ''}
                       disabled
@@ -137,7 +137,7 @@ export default function Settings() {
                     />
                   </div>
                   <div className="space-y-2">
-                    <Label className="text-slate-300">Registration Number</Label>
+                    <Label className="text-slate-300">{t('registrationNumber')}</Label>
                     <Input
                       value={user?.registration_no || ''}
                       disabled
@@ -151,7 +151,7 @@ export default function Settings() {
                   className="w-full bg-cyan-600 hover:bg-cyan-500 mt-4"
                 >
                   {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
-                  Save Changes
+                  {saving ? t('saving') : t('saveChanges')}
                 </Button>
               </CardContent>
             </Card>
@@ -161,13 +161,13 @@ export default function Settings() {
               <CardHeader>
                 <CardTitle className="text-white flex items-center gap-2">
                   <Building className="w-5 h-5 text-emerald-400" />
-                  Company Information
+                  {t('companyName')}
                 </CardTitle>
-                <CardDescription>Your organization details</CardDescription>
+                <CardDescription>{t('updateProfileInfo')}</CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
                 <div className="space-y-2">
-                  <Label className="text-slate-300">Company Name</Label>
+                  <Label className="text-slate-300">{t('companyName')}</Label>
                   <Input
                     value={tenant?.company_name || 'N/A'}
                     disabled
@@ -176,7 +176,7 @@ export default function Settings() {
                 </div>
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-2">
-                    <Label className="text-slate-300">Industry</Label>
+                    <Label className="text-slate-300">{t('industry')}</Label>
                     <Input
                       value={tenant?.industry || 'N/A'}
                       disabled
@@ -184,7 +184,7 @@ export default function Settings() {
                     />
                   </div>
                   <div className="space-y-2">
-                    <Label className="text-slate-300">Region</Label>
+                    <Label className="text-slate-300">{t('region')}</Label>
                     <Input
                       value={tenant?.region || 'N/A'}
                       disabled
@@ -193,7 +193,7 @@ export default function Settings() {
                   </div>
                 </div>
                 <div className="space-y-2">
-                  <Label className="text-slate-300">Registration Number</Label>
+                  <Label className="text-slate-300">{t('registrationNumber')}</Label>
                   <div className="relative">
                     <Key className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
                     <Input
@@ -206,7 +206,7 @@ export default function Settings() {
                 <div className="p-4 bg-slate-800 rounded-lg mt-4">
                   <div className="flex items-center gap-2 text-slate-400 text-sm">
                     <Calendar className="w-4 h-4" />
-                    <span>Member since: {tenant?.created_at ? new Date(tenant.created_at).toLocaleDateString() : 'N/A'}</span>
+                    <span>{t('accountCreated')}: {tenant?.created_at ? new Date(tenant.created_at).toLocaleDateString() : 'N/A'}</span>
                   </div>
                 </div>
               </CardContent>
