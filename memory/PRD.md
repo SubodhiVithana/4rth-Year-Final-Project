@@ -15,15 +15,25 @@ B2B Intellica is a Federated Business Intelligence (BI) platform for manufacture
 | Reports Empty/No Content | `generate-advanced` and `download` using db.sales_data | Changed all report endpoints to use local Parquet | ✅ FIXED |
 | Combo Engine Bundle Details | Using MongoDB aggregation | Changed to local Parquet dataframe operations | ✅ FIXED |
 | Experiments/Forecast Training | Using MongoDB pipeline | Changed to local Parquet grouped aggregation | ✅ FIXED |
+| Sample Dealers in Charts | Hardcoded fallback data (Dealer A/B/C) | Removed hardcoded fallbacks, now shows empty if no data | ✅ FIXED |
+| Empty PDF Reports | No "no data" message when dataset empty | Added clear "No data available" message in PDF | ✅ FIXED |
 
 ### Test Results (Apr 9, 2026)
-- **Backend Tests:** 11/11 PASSED (100%)
-- Prophet Training: ✅ Working (model_used=Prophet, predictions returned)
-- ARIMA Training: ✅ Working
-- Exponential Smoothing: ✅ Working
-- A/B Testing: ✅ Returns group counts (5040/3024 records) with statistics
-- Reports Preview: ✅ Returns 45,146 records, total_sales=71,700
-- Reports Generate-Advanced: ✅ Creates valid PDFs (>1000 bytes)
+- **Backend Tests:** 8/8 PASSED (100%)
+- Prophet Training: ✅ Working
+- ARIMA Training: ✅ Working  
+- ML Analyze Dataset: ✅ Working
+- Filters Endpoint: ✅ Returns real data from local dataset
+- Reports Preview: ✅ Returns real dealers (no sample data)
+- Reports PDF Generation: ✅ All 6 report types create valid PDFs
+- A/B Testing: ✅ Returns statistical results
+
+### Important Note for LOCAL Development
+The application reads data from a LOCAL Parquet file (`backend/data/current_dataset.parquet`). 
+If you see different products or empty data on your local machine:
+1. Make sure you have uploaded your dataset via the Data Upload page
+2. The data you see in dropdowns (brands, dealers, regions) comes from YOUR uploaded dataset
+3. Different datasets will show different products - this is expected behavior
 
 ## All Systems Verified ✅
 | System | Status | Last Verified |
