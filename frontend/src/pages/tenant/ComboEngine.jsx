@@ -19,11 +19,13 @@ import {
   Lightbulb, BarChart3, Shield, Share2, FileText, Lock, Send
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { useI18n } from '../../lib/i18n';
 
 const API = `${import.meta.env.VITE_BACKEND_URL}/api`;
 
 export default function ComboEngine() {
   const { tenantId } = useParams();
+  const { t } = useI18n();
   
   const [algorithm, setAlgorithm] = useState('apriori');
   const [minSupport, setMinSupport] = useState(5);
@@ -460,12 +462,12 @@ export default function ComboEngine() {
     <div className="space-y-6" data-testid="combo-engine-page">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold text-white">Combo Engine</h1>
-          <p className="text-slate-400 mt-1">Discover product bundles using association rules</p>
+          <h1 className="text-3xl font-bold text-white">{t('comboEngineTitle')}</h1>
+          <p className="text-slate-400 mt-1">{t('discoverProductCombinations')}</p>
         </div>
         {results?.rules?.length > 0 && (
           <Button variant="outline" className="border-slate-700 text-white" onClick={downloadCSV}>
-            <Download className="w-4 h-4 mr-2" />Download CSV
+            <Download className="w-4 h-4 mr-2" />{t('download')} CSV
           </Button>
         )}
       </div>
@@ -474,8 +476,8 @@ export default function ComboEngine() {
       <div className="grid lg:grid-cols-3 gap-6">
         <Card className="bg-slate-900 border-slate-800">
           <CardHeader>
-            <CardTitle className="text-white">Algorithm</CardTitle>
-            <CardDescription>Select mining algorithm</CardDescription>
+            <CardTitle className="text-white">{t('algorithm')}</CardTitle>
+            <CardDescription>{t('selectOption')}</CardDescription>
           </CardHeader>
           <CardContent>
             <Select value={algorithm} onValueChange={setAlgorithm}>
@@ -483,8 +485,8 @@ export default function ComboEngine() {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent className="bg-slate-800 border-slate-700">
-                <SelectItem value="apriori" className="text-white">Apriori (Standard)</SelectItem>
-                <SelectItem value="fpgrowth" className="text-white">FP-Growth (Ultra-Fast)</SelectItem>
+                <SelectItem value="apriori" className="text-white">{t('apriori')} (Standard)</SelectItem>
+                <SelectItem value="fpgrowth" className="text-white">{t('fpGrowth')} (Ultra-Fast)</SelectItem>
               </SelectContent>
             </Select>
           </CardContent>
@@ -492,8 +494,8 @@ export default function ComboEngine() {
 
         <Card className="bg-slate-900 border-slate-800">
           <CardHeader>
-            <CardTitle className="text-white">Min Support: {minSupport}%</CardTitle>
-            <CardDescription>Minimum frequency threshold</CardDescription>
+            <CardTitle className="text-white">{t('minSupport')}: {minSupport}%</CardTitle>
+            <CardDescription>{t('support')}</CardDescription>
           </CardHeader>
           <CardContent>
             <Slider
@@ -508,8 +510,8 @@ export default function ComboEngine() {
 
         <Card className="bg-slate-900 border-slate-800">
           <CardHeader>
-            <CardTitle className="text-white">Min Confidence: {minConfidence}%</CardTitle>
-            <CardDescription>Minimum rule strength</CardDescription>
+            <CardTitle className="text-white">{t('minConfidence')}: {minConfidence}%</CardTitle>
+            <CardDescription>{t('confidence')}</CardDescription>
           </CardHeader>
           <CardContent>
             <Slider
@@ -544,9 +546,9 @@ export default function ComboEngine() {
         data-testid="analyze-bundles-btn"
       >
         {analyzing ? (
-          <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Finding Bundles...</>
+          <><Loader2 className="mr-2 h-4 w-4 animate-spin" />{t('analyzing')}</>
         ) : (
-          <><Boxes className="mr-2 h-4 w-4" />Find Product Bundles</>
+          <><Boxes className="mr-2 h-4 w-4" />{t('analyzePatterns')}</>
         )}
       </Button>
 
@@ -599,15 +601,15 @@ export default function ComboEngine() {
                       </div>
                       <div className="mt-4 grid grid-cols-3 gap-2 text-sm">
                         <div>
-                          <p className="text-slate-500">Support</p>
+                          <p className="text-slate-500">{t('support')}</p>
                           <p className="text-white font-bold">{(rule.support * 100).toFixed(1)}%</p>
                         </div>
                         <div>
-                          <p className="text-slate-500">Confidence</p>
+                          <p className="text-slate-500">{t('confidence')}</p>
                           <p className="text-white font-bold">{(rule.confidence * 100).toFixed(1)}%</p>
                         </div>
                         <div>
-                          <p className="text-slate-500">Lift</p>
+                          <p className="text-slate-500">{t('lift')}</p>
                           <p className="text-white font-bold">{rule.lift.toFixed(2)}</p>
                         </div>
                       </div>
@@ -620,8 +622,8 @@ export default function ComboEngine() {
               {/* Full Table */}
               <Card className="bg-slate-900 border-slate-800">
                 <CardHeader>
-                  <CardTitle className="text-white">All Association Rules</CardTitle>
-                  <CardDescription>Click any row to see detailed analytics</CardDescription>
+                  <CardTitle className="text-white">{t('discoveredBundles')}</CardTitle>
+                  <CardDescription>{results.rules.length} {t('bundlesFound')}</CardDescription>
                 </CardHeader>
                 <CardContent className="p-0">
                   <Table>
@@ -629,9 +631,9 @@ export default function ComboEngine() {
                       <TableRow className="border-slate-800">
                         <TableHead className="text-slate-400">If Customer Buys</TableHead>
                         <TableHead className="text-slate-400">Then Also Buys</TableHead>
-                        <TableHead className="text-slate-400 text-right">Support</TableHead>
-                        <TableHead className="text-slate-400 text-right">Confidence</TableHead>
-                        <TableHead className="text-slate-400 text-right">Lift</TableHead>
+                        <TableHead className="text-slate-400 text-right">{t('support')}</TableHead>
+                        <TableHead className="text-slate-400 text-right">{t('confidence')}</TableHead>
+                        <TableHead className="text-slate-400 text-right">{t('lift')}</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>

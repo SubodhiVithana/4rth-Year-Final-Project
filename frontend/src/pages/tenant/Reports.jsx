@@ -18,6 +18,7 @@ import {
   ChevronRight, Target, Settings2, Eye, RefreshCw, PieChart, LineChart, BarChart
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { useI18n } from '../../lib/i18n';
 
 const API = `${import.meta.env.VITE_BACKEND_URL}/api`;
 
@@ -75,6 +76,7 @@ const REPORT_TYPES = [
 
 export default function Reports() {
   const { tenantId } = useParams();
+  const { t } = useI18n();
   
   const [activeTab, setActiveTab] = useState('generate');
   const [generating, setGenerating] = useState(false);
@@ -595,15 +597,15 @@ export default function Reports() {
     <div className="space-y-6" data-testid="reports-page">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold text-white">Reports</h1>
-          <p className="text-slate-400 mt-1">Generate, schedule, and manage business reports</p>
+          <h1 className="text-3xl font-bold text-white">{t('reportsTitle')}</h1>
+          <p className="text-slate-400 mt-1">{t('generateBusinessReports')}</p>
         </div>
       </div>
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
         <TabsList className="bg-slate-900 border border-slate-800">
           <TabsTrigger value="generate" className="data-[state=active]:bg-cyan-600">
-            <FileText className="w-4 h-4 mr-2" />Generate
+            <FileText className="w-4 h-4 mr-2" />{t('generatePreview').split(' ')[0]}
           </TabsTrigger>
           <TabsTrigger value="scheduled" className="data-[state=active]:bg-cyan-600">
             <Calendar className="w-4 h-4 mr-2" />Scheduled
@@ -879,22 +881,22 @@ export default function Reports() {
               </div>
 
               <div className="space-y-2">
-                <Label className="text-slate-300">Region</Label>
+                <Label className="text-slate-300">{t('filterByRegion')}</Label>
                 <Select value={reportConfig.region} onValueChange={(v) => setReportConfig({ ...reportConfig, region: v })}>
                   <SelectTrigger className="bg-slate-800 border-slate-700 text-white"><SelectValue /></SelectTrigger>
                   <SelectContent className="bg-slate-800 border-slate-700">
-                    <SelectItem value="all" className="text-white">All Regions</SelectItem>
+                    <SelectItem value="all" className="text-white">{t('allRegions')}</SelectItem>
                     {regions.map((r) => (<SelectItem key={r} value={r} className="text-white">{r}</SelectItem>))}
                   </SelectContent>
                 </Select>
               </div>
 
               <div className="space-y-2">
-                <Label className="text-slate-300">Brand</Label>
+                <Label className="text-slate-300">{t('filterByBrand')}</Label>
                 <Select value={reportConfig.brand} onValueChange={(v) => setReportConfig({ ...reportConfig, brand: v })}>
                   <SelectTrigger className="bg-slate-800 border-slate-700 text-white"><SelectValue /></SelectTrigger>
                   <SelectContent className="bg-slate-800 border-slate-700">
-                    <SelectItem value="all" className="text-white">All Brands</SelectItem>
+                    <SelectItem value="all" className="text-white">{t('allBrands')}</SelectItem>
                     {brands.map((b) => (<SelectItem key={b} value={b} className="text-white">{b}</SelectItem>))}
                   </SelectContent>
                 </Select>
@@ -907,7 +909,7 @@ export default function Reports() {
 
               <Button onClick={generatePreview} disabled={loadingPreview} variant="outline" className="w-full border-slate-700 text-white">
                 {loadingPreview ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Eye className="mr-2 h-4 w-4" />}
-                Generate Preview
+                {t('generatePreview')}
               </Button>
             </div>
 
@@ -989,7 +991,7 @@ export default function Reports() {
           <div className="flex flex-wrap gap-3 mt-6 pt-4 border-t border-slate-700">
             <Button onClick={() => handleDownloadReport('pdf')} disabled={generating} className="flex-1 bg-red-600 hover:bg-red-500">
               {generating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
-              Download PDF
+              {t('downloadPDF')}
             </Button>
             <Button onClick={() => handleDownloadReport('csv')} disabled={generating} className="flex-1 bg-emerald-600 hover:bg-emerald-500">
               {generating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
@@ -997,7 +999,7 @@ export default function Reports() {
             </Button>
             <Button onClick={() => handleDownloadReport('excel')} disabled={generating} className="flex-1 bg-blue-600 hover:bg-blue-500">
               {generating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
-              Download Excel
+              {t('downloadExcel')}
             </Button>
           </div>
         </DialogContent>

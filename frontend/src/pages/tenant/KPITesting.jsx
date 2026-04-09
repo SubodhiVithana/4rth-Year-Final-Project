@@ -13,11 +13,13 @@ import {
   ArrowUpRight, ArrowDownRight, RefreshCw, Database
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { useI18n } from '../../lib/i18n';
 
 const API = `${import.meta.env.VITE_BACKEND_URL}/api`;
 
 export default function KPITesting() {
   const { tenantId } = useParams();
+  const { t } = useI18n();
   const isMounted = useRef(true);
   
   const [loading, setLoading] = useState(true);
@@ -306,16 +308,16 @@ export default function KPITesting() {
     <div className="space-y-6" data-testid="kpi-testing-page">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold text-white">KPI Dashboard & A/B Testing</h1>
-          <p className="text-slate-400 mt-1">Key Performance Indicators and Statistical Analysis</p>
+          <h1 className="text-3xl font-bold text-white">{t('kpiAbTestingTitle')}</h1>
+          <p className="text-slate-400 mt-1">{t('statisticalAnalysis')}</p>
         </div>
         <div className="flex gap-2">
           <Button variant="outline" className="border-slate-700 text-white" onClick={fetchData}>
-            <RefreshCw className="w-4 h-4 mr-2" />Refresh
+            <RefreshCw className="w-4 h-4 mr-2" />{t('loading') === 'Loading...' ? 'Refresh' : t('loading').replace('...', '')}
           </Button>
           {results && (
             <Button variant="outline" className="border-slate-700 text-white" onClick={downloadResults}>
-              <Download className="w-4 h-4 mr-2" />Download Results
+              <Download className="w-4 h-4 mr-2" />{t('download')}
             </Button>
           )}
         </div>
@@ -325,10 +327,10 @@ export default function KPITesting() {
         <Card className="bg-amber-950/30 border-amber-500/30">
           <CardContent className="p-12 text-center">
             <Database className="w-16 h-16 text-amber-500 mx-auto mb-4" />
-            <h3 className="text-xl font-semibold text-white mb-2">No Data Available</h3>
-            <p className="text-slate-400 mb-4">Upload your sales data to see KPIs and run A/B tests.</p>
+            <h3 className="text-xl font-semibold text-white mb-2">{t('noData')}</h3>
+            <p className="text-slate-400 mb-4">{t('uploadData')}</p>
             <Button onClick={() => window.location.href = `/tenant/${tenantId}/upload`} className="bg-amber-600 hover:bg-amber-500">
-              Upload Data
+              {t('uploadData')}
             </Button>
           </CardContent>
         </Card>
@@ -509,13 +511,13 @@ export default function KPITesting() {
               {/* Group A */}
               <Card className="bg-slate-900 border-slate-800">
                 <CardHeader className="pb-3">
-                  <CardTitle className="text-cyan-400 text-lg">Group A</CardTitle>
-                  <CardDescription>First comparison group</CardDescription>
+                  <CardTitle className="text-cyan-400 text-lg">{t('groupA')}</CardTitle>
+                  <CardDescription>{t('compareGroupsStatistically')}</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-3">
                   <Select value={groupAField} onValueChange={(v) => { setGroupAField(v); setGroupAValue(''); }}>
                     <SelectTrigger className="bg-slate-800 border-slate-700 text-white">
-                      <SelectValue placeholder="Select field" />
+                      <SelectValue placeholder={t('selectField')} />
                     </SelectTrigger>
                     <SelectContent className="bg-slate-800 border-slate-700">
                       <SelectItem value="Region" className="text-white">Region</SelectItem>
@@ -529,7 +531,7 @@ export default function KPITesting() {
                   </Select>
                   <Select value={groupAValue} onValueChange={setGroupAValue}>
                     <SelectTrigger className="bg-slate-800 border-slate-700 text-white">
-                      <SelectValue placeholder="Select value" />
+                      <SelectValue placeholder={t('selectValue')} />
                     </SelectTrigger>
                     <SelectContent className="bg-slate-800 border-slate-700 max-h-60">
                       {getFieldOptions(groupAField).map(opt => (
@@ -543,13 +545,13 @@ export default function KPITesting() {
               {/* Group B */}
               <Card className="bg-slate-900 border-slate-800">
                 <CardHeader className="pb-3">
-                  <CardTitle className="text-emerald-400 text-lg">Group B</CardTitle>
-                  <CardDescription>Second comparison group</CardDescription>
+                  <CardTitle className="text-emerald-400 text-lg">{t('groupB')}</CardTitle>
+                  <CardDescription>{t('compareGroupsStatistically')}</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-3">
                   <Select value={groupBField} onValueChange={(v) => { setGroupBField(v); setGroupBValue(''); }}>
                     <SelectTrigger className="bg-slate-800 border-slate-700 text-white">
-                      <SelectValue placeholder="Select field" />
+                      <SelectValue placeholder={t('selectField')} />
                     </SelectTrigger>
                     <SelectContent className="bg-slate-800 border-slate-700">
                       <SelectItem value="Region" className="text-white">Region</SelectItem>
@@ -563,7 +565,7 @@ export default function KPITesting() {
                   </Select>
                   <Select value={groupBValue} onValueChange={setGroupBValue}>
                     <SelectTrigger className="bg-slate-800 border-slate-700 text-white">
-                      <SelectValue placeholder="Select value" />
+                      <SelectValue placeholder={t('selectValue')} />
                     </SelectTrigger>
                     <SelectContent className="bg-slate-800 border-slate-700 max-h-60">
                       {getFieldOptions(groupBField).map(opt => (
@@ -577,8 +579,8 @@ export default function KPITesting() {
               {/* Metric */}
               <Card className="bg-slate-900 border-slate-800">
                 <CardHeader className="pb-3">
-                  <CardTitle className="text-white text-lg">Metric</CardTitle>
-                  <CardDescription>What to compare</CardDescription>
+                  <CardTitle className="text-white text-lg">{t('metric')}</CardTitle>
+                  <CardDescription>{t('selectOption')}</CardDescription>
                 </CardHeader>
                 <CardContent>
                   <Select value={metric} onValueChange={setMetric}>
@@ -586,7 +588,7 @@ export default function KPITesting() {
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent className="bg-slate-800 border-slate-700">
-                      <SelectItem value="Net_Sales_Qty" className="text-white">Net Sales Quantity</SelectItem>
+                      <SelectItem value="Net_Sales_Qty" className="text-white">{t('netSalesQty')}</SelectItem>
                       <SelectItem value="Sales_Qty" className="text-white">Sales Quantity</SelectItem>
                       <SelectItem value="Returns_Q" className="text-white">Returns Quantity</SelectItem>
                     </SelectContent>
@@ -602,9 +604,9 @@ export default function KPITesting() {
               data-testid="run-test-btn"
             >
               {testing ? (
-                <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Running Test...</>
+                <><Loader2 className="mr-2 h-4 w-4 animate-spin" />{t('analyzing')}</>
               ) : (
-                <><TestTube className="mr-2 h-4 w-4" />Run A/B Test</>
+                <><TestTube className="mr-2 h-4 w-4" />{t('runAbTest')}</>
               )}
             </Button>
 
@@ -615,7 +617,7 @@ export default function KPITesting() {
                 <div className="grid md:grid-cols-2 gap-6">
                   <Card className="bg-gradient-to-br from-cyan-900/50 to-slate-900 border-cyan-500/30">
                     <CardHeader>
-                      <CardTitle className="text-cyan-400">Group A: {results.group_a.name}</CardTitle>
+                      <CardTitle className="text-cyan-400">{t('groupA')}: {results.group_a.name}</CardTitle>
                     </CardHeader>
                     <CardContent>
                       <div className="grid grid-cols-3 gap-4">
