@@ -389,3 +389,7 @@ uploads/2bd05005-16b1-4d2a-a077-b2908384ab83/Your
 # Environment files
 *.env
 *.env.*
+-e 
+# Environment files
+*.env
+*.env.*
